@@ -29,7 +29,8 @@ check("no agreement is no answer", (spoken.vote(["en", "ko", "tl", "ru"]), spoke
 # ---- the second look: the little words
 check("Punjabi is told by its little words", spoken.punjabi_or_hindi(PA), "pa")
 check("Hindi is, even as the Punjabi model writes it", spoken.punjabi_or_hindi(HI_BY_PA), "hi")
-check("...and as its own model does", (spoken.punjabi_or_hindi("यार ये क्या हो रहा है मुझे नहीं पता था और वो भी"), spoken.punjabi_or_hindi("یار یہ کیا ہو رہا ہے مجھے نہیں پتا تھا اور وہ بھی")), ("hi", "hi"))
+check("...and as its own model does", spoken.punjabi_or_hindi("यार मुझे नहीं पता था और वो भी साथ में एक को लिए रहा था लेकिन यह"), "hi")
+check("...but Punjabi leaves a few of its words even there", spoken.punjabi_or_hindi("यार मुझे नहीं पता था और वो भी विच एक को लिए रहा था लेकिन यह दी"), "pa")
 check("too few words is no answer", spoken.punjabi_or_hindi("ਯਾਰ ਹਾਂ ਜੀ"), "")
 check("no word counts for both", spoken.PUNJABI & spoken.HINDI, set())
 

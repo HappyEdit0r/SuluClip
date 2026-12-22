@@ -3,7 +3,7 @@
 Two looks at a few stretches with talking in them. First a small model (Whisper tiny, about 110 MB, downloaded the first
 time it is needed) says which language each stretch is in, and most of them must agree. It knows English, Arabic, Russian
 and many others well, but it mixes up Punjabi, Hindi and Urdu. So for those, the Punjabi or Hindi speech model writes the
-same stretches down, and the little words decide: ਦਾ, ਨੂੰ, ਤੋਂ are Punjabi, the same places in Hindi have का, को, से.
+same stretches down, and the little words decide: ਦਾ, ਨੂੰ, ਤੋਂ are Punjabi, where Hindi has का, को, से.
 
 Everything happens on this computer, without the AI service. Hindi and Urdu sound the same when spoken, so those are both
 "hi" here; Urdu is there to pick by hand. Not sure means "": the caller then goes on in English, as it always did."""
@@ -12,7 +12,7 @@ import threading
 
 import numpy as np
 
-from . import fetch_model, transcribe
+from . import fetch_model, roman, transcribe
 
 SR = 16000
 PIECE, PIECES = 24, 6                          # seconds of each stretch, and how many
@@ -20,13 +20,14 @@ INDIC = {"pa", "hi", "ur"}
 # What Whisper tiny calls Punjabi, Hindi and Urdu when it gets them wrong
 NEAR_INDIC = {"te", "ta", "mr", "bn", "ne", "si", "ml", "gu", "kn", "sd", "sa", "as"}
 
-# Little words only one of the two languages uses, as the Punjabi, Hindi or Urdu model writes them, whichever is here
-PUNJABI = set("ਦਾ ਦੀ ਦੀਆਂ ਦਿਆਂ ਨੂੰ ਵਿੱਚ ਵਿਚ ਚ ਤੋਂ ਨਾਲ ਹਨ ਅਤੇ ਤੇ ਸੀ ਇਹ ਉਹ ਮੈਨੂੰ ਤੈਨੂੰ ਸਾਨੂੰ ਤੁਹਾਨੂੰ ਤੁਸੀਂ ਅਸੀਂ ਕਿਉਂ ਕਿਵੇਂ ਕੀਤਾ ਕੀਤੀ ਹੁੰਦਾ ਹੁੰਦੀ ਹੁਣ ਜਾਂਦਾ ਕਰਦਾ ਕਰਦੇ ਸਕਦੇ ਗੱਲ ਇੱਕ "
-              "दा दी दियां नु नू नूं नुं विच विच्च तों नाल हन अते सी इह ओह मैनू मैनूं तुसी तुसीं असी असीं हुण गल गल्ल "
-              "دا دی نوں وچ توں نال سن اتے سی ایہہ اوہ مینوں تسی اسی ہن".split())
-HINDI = set("ਕਾ ਕੋ ਮੇਂ ਮੇ ਸੇ ਔਰ ਹੈਂ ਥਾ ਥੀ ਥੇ ਯੇ ਯਹ ਵੋ ਵਹ ਭੀ ਤੁਮ ਕਿਯਾ ਕਿਆ ਹੂੰ ਹੂਂ ਰਹਾ ਰਹੀ ਰਹੇ ਗਯਾ ਏਕ ਲਿਏ ਮੁਝੇ ਕਰਤੇ ਕਰਨੇ ਸਕਤੇ ਹੋਤਾ ਕੁਛ "
-            "का को में से और हैं था थी थे ये यह वो वह भी तुम किया हूं हूँ रहा रही रहे गया एक लिए मुझे करते करने सकते होता कुछ "
-            "کا کو میں سے اور ہیں تھا تھی تھے یہ وہ بھی تم کیا ہوں رہا رہی رہے گیا ایک لیے مجھے کرتے کرنے سکتے ہوتا کچھ".split())
+# Little words that tell the two apart, as the Punjabi and the Hindi model write them. Chosen by counting on real recordings
+# of both (FLEURS): in the Punjabi model's writing, Punjabi speech has 100 of the first kind for each of the second.
+PUNJABI = set("ਦਾ ਦੀ ਦੀਆਂ ਦਿਆਂ ਨੂੰ ਵਿੱਚ ਵਿਚ ਵਿੱਚੋਂ ਤੋਂ ਨਾਲ ਹਨ ਅਤੇ ਤੇ ਸੀ ਉਹਨਾਂ ਮੈਨੂੰ ਤੈਨੂੰ ਸਾਨੂੰ ਤੁਹਾਨੂੰ ਤੁਸੀਂ ਅਸੀਂ ਕਿਵੇਂ ਕੀਤਾ ਕੀਤੀ ਹੁੰਦਾ ਹੁੰਦੀ ਹੁਣ "
+              # everyday talk, which read-aloud recordings have little of
+              "ਕਿੱਥੇ ਇੱਥੇ ਉੱਥੇ ਜਿਹੜਾ ਜਿਹੜੀ ਜਿਹੜੇ ਕਿਹੜਾ ਕਿਹੜੀ ਆਪਾਂ ਇਹਨਾਂ ਤੂੰ ਵੇਖੋ ਵੇਖ ਗੱਲ ਬਈ ਵੀਰੇ ਨਾਲੇ ਹੈਗਾ ਹੈਗੀ ਐਵੇਂ ਬੰਦਾ ਮੁੰਡਾ ਕੁੜੀ "
+              "दा दी दे द दियां नु नू नूं नुं विच विच्च तों नाल अते अत अति ए मैनू मैनूं तुसी तुसीं असी असीं हुण गल्ल".split())
+HINDI = set("ਕਾ ਕੋ ਮੇਂ ਮੇ ਸੇ ਔਰ ਥਾ ਥੀ ਥੇ ਯੇ ਯਹ ਵੋ ਵਹ ਭੀ ਤੁਮ ਕਿਯਾ ਕਿਆ ਰਹਾ ਰਹੀ ਗਯਾ ਏਕ ਲਿਏ ਮੁਝੇ ਕਰਤੇ ਕਰਨੇ ਸਕਤੇ ਹੋਤਾ ਹੋਤੇ ਕੁਛ ਸਾਥ ਲੇਕਿਨ ਜੈਸੇ ਜਬ "
+            "का को में से और था थे यह वो वह भी तुम किया हूं हूँ रहा रही एक लिए मुझे करते करने सकते कुछ साथ लेकिन जैसे जब".split())
 
 _lock = threading.Lock()
 _finder = [None]
@@ -92,13 +93,19 @@ def vote(codes: list) -> str:
     return code if n > len(codes) / 2 else ""
 
 
-def punjabi_or_hindi(text: str) -> str:
-    """The second look: "pa" or "hi", by the little words in what was written down, or "" when there are too few."""
+def _marks(text: str) -> tuple:
     words = text.split()
-    pa, hi = sum(w in PUNJABI for w in words), sum(w in HINDI for w in words)
-    if pa + hi < 4:
-        return ""
-    return "pa" if pa > hi else "hi"
+    return sum(w in PUNJABI for w in words), sum(w in HINDI for w in words)
+
+
+def punjabi_or_hindi(text: str) -> str:
+    """The second look: "pa" or "hi", by the little words in what was written down, or "" when there are too few. The Punjabi
+    model writes Hindi words as they are, so there the larger number wins. The Hindi model turns most Punjabi words into
+    Hindi ones, so there a few Punjabi ones left over (more than 7 in 100) already say it."""
+    pa, hi = _marks(text)
+    if roman.has_hindi(text):
+        return "" if pa + hi < 12 else "pa" if pa > .07 * (pa + hi) else "hi"
+    return "" if pa + hi < 3 else "pa" if pa > hi else "hi"
 
 
 def find(audio: np.ndarray, get=None) -> str:
@@ -111,12 +118,12 @@ def find(audio: np.ndarray, get=None) -> str:
     said = vote(_guess(pieces))
     if said != "indic":
         return said
-    lang = next((x for x in ("pa", "hi", "ur") if fetch_model.ready(x)), "") or ("pa" if have("pa") else "")
+    lang = next((x for x in ("pa", "hi") if fetch_model.ready(x)), "") or ("pa" if have("pa") else "")
     if not lang:
         return ""
     text = ""
     for p in pieces:                             # one after the other, until there are plenty of little words to go by
         text += " " + " ".join(w["w"] for w in transcribe.transcribe(p, lang=lang))
-        if sum(w in PUNJABI or w in HINDI for w in text.split()) >= 25:
+        if sum(_marks(text)) >= (25 if lang == "pa" else 60):
             break
     return punjabi_or_hindi(text)

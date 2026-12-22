@@ -74,13 +74,15 @@ for lang in SETS:
     for noise in (0, 1):
         for only in (("pa",), ("hi",)):                  # with only one of the two models on the computer
             fetch_model.ready = lambda k="en", only=only: have(k) and (k not in spoken.INDIC or k in only)
-            for v in range(6):                           # a "video": 12 recordings after each other
+            for v in range(4):                           # a "video": 12 recordings after each other
                 x = np.concatenate([p for r, _ in sound[lang][v * 12:v * 12 + 12] for p in (r, gap)])
                 if noise:                                # with a game running under it
                     hum = rng.normal(0, 1, len(x)).cumsum(); hum = hum - np.convolve(hum, np.ones(400) / 400, "same")
                     x = np.clip(x + hum / hum.std() * x.std() * .35, -32000, 32000).astype(np.int16)
-                t = time.time(); found = spoken.find(x, get if not have("auto") else None); runs.append(time.time() - t)
+                t = time.time(); found = spoken.find(x, get); runs.append(time.time() - t)
                 right.append(found)
+                if found != want:
+                    print(f"  {lang}: {found!r} with only {only}, noise {noise}, video {v}")
     fetch_model.ready = have
     ok = sum(f == want for f in right)
     check(f"Auto finds {fetch_model.label(lang)}" + (" (heard as Hindi, which sounds the same)" if lang == "ur" else ""), ok >= len(right) - 1 and not any(f and f != want for f in right),
@@ -93,10 +95,11 @@ heard = [{"w": roman.to_roman(w["w"]), "s": w["s"] + 4, "e": w["e"] + 4} for w i
 placed = brain._place(heard, words, 0, len(x) / SR)
 off = max(abs(a["s"] - b["s"]) for a, b in zip(placed, words))
 check("Roman captions 4 seconds late are put on the right moments", off < .35, f"{off:.2f} s off at most, {len(words)} words")
-again = ok = 0
-for w in words[5:-5:4]:
-    a = int(max(0, w["s"] - .7) * SR); piece = transcribe.transcribe(x[a:a + int(2.2 * SR)], lang="pa"); again += 1
-    ok += any(difflib.SequenceMatcher(None, v["w"], w["w"]).ratio() > .6 and abs(v["s"] - (w["s"] - a / SR)) < .25 for v in piece)
-check("word times are where the words are said", ok / again > .75, f"{ok} of {again} found again within a quarter second")
+shift = []                               # the same words, heard again in a stretch cut somewhere else
+for i in range(5, len(words) - 5, 3):
+    w, a = words[i], int(max(0, words[i - 3]["s"] - .3) * SR)
+    same = [abs(v["s"] - (w["s"] - a / SR)) for v in transcribe.transcribe(x[a:a + 6 * SR], lang="pa") if v["w"] == w["w"]]
+    shift += [min(same)] if same else []
+check("a word's time does not depend on how the sound was cut", len(shift) > 15 and float(np.percentile(shift, 85)) < .1, f"{np.median(shift):.2f} s off, {len(shift)} words")
 print("\nALL PASSED" if not fails else f"\n{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

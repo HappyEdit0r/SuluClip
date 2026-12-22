@@ -27,7 +27,8 @@ DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "cap
             "rate_per_1k": 0.0, "channels": {},
             # buffered quality review: off by default. When on, a live recording is judged in batches, with pictures
             "live_review": False, "live_review_min": 10, "live_review_focus": "",
-            "lang": "en",    # the language this creator speaks: picks the speech model, for live recordings too
+            "lang": "auto",  # the language this creator speaks: picks the speech model, for live recordings too. "auto": found
+            "lang_found": "",    # from the sound of each video; recordings then use the one found last (this), else English
             # `campaigns` is every campaign this creator is clipped for (add_campaign and friends below). Each has
             # its own logo, small text, hashtags and colour. `campaign_use` is the one new videos and recordings
             # belong to ("" for none); its name, link and pay are also kept in campaign_name, campaign_url, rate_per_1k.
@@ -104,6 +105,9 @@ def _fix(c: dict) -> dict:
     if c.get("channel") and platform_key(c["channel"]) and c["channel"] not in ch.values():
         ch.setdefault(platform_key(c["channel"]), c["channel"])
     c["channels"] = ch
+    if not c.get("lang_v"):
+        # Creators from before "Auto" all say English, picked or not: Auto hears English as English, and the rest right
+        c["lang"], c["lang_v"] = "auto" if c.get("lang", "en") == "en" else c["lang"], 1
     if not c.get("ai_every_min"):
         c["ai_every_min"] = DEFAULTS["ai_every_min"]   # "Auto" (0) is gone: jumps in loudness and chat are always checked
     # Each AI check is paid for with the owner's own key, so how often it asks and whether a clip is forced every so
@@ -184,6 +188,13 @@ def _rules(r, base: dict) -> dict:
     if out["min_len"] >= out["max_len"]:
         out["min_len"] = max(5, out["max_len"] - 5)
     return out
+
+
+def speaks(c: dict) -> str:
+    """The language to hear this creator in when there is no time to find out (a recording): the one picked, or on Auto
+    the one their last video was found to be in. English when neither is known."""
+    lang = c.get("lang") or "auto"
+    return (c.get("lang_found") or "en") if lang == "auto" else lang
 
 
 def settings_for(c: dict, key="") -> dict:
@@ -478,7 +489,10 @@ def _clean(data: dict) -> dict:
             v = v if v in ("public", "unlisted", "private") else "public"
         elif k == "lang":
             from . import fetch_model
-            v = v if fetch_model.known(v) else "en"
+            v = v if fetch_model.known(v) or v == "auto" else "en"
+        elif k == "lang_found":
+            from . import fetch_model
+            v = v if fetch_model.known(v) else ""
         elif k in ("campaigns", "campaign_name", "campaign_url"):
             continue                    # only add_campaign and friends change the campaigns
         elif k == "campaign_use":
@@ -554,7 +568,7 @@ def _write(c):
 
 
 def create(data: dict) -> dict:
-    c = _fix({**DEFAULTS, "must_clip_v": 1, "post_credit": True, **_clean(data)})     # new: whatever was picked, Off included, stands
+    c = _fix({**DEFAULTS, "must_clip_v": 1, "lang_v": 1, "post_credit": True, **_clean(data)})     # new: whatever was picked, Off included, stands
     if not c["name"]:
         raise ValueError("Give the creator a name.")
     slug = re.sub(r"[^a-z0-9]+", "-", c["name"].lower()).strip("-")[:40] or "creator"

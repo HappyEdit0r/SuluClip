@@ -3,7 +3,7 @@ name: Speech models
 on:
   push:
     branches: [main, ci-check]
-    paths: ["scratch/**", "studio/fetch_model.py", "studio/spoken.py", "studio/transcribe.py", "tests/speech_check.py", ".github/workflows/speech.yml"]
+    paths: ["studio/fetch_model.py", "studio/spoken.py", "studio/transcribe.py", "tests/speech_check.py", ".github/workflows/speech.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,4 +17,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r requirements.txt
-      - run: python scratch/diag.py
+      - run: python tests/speech_check.py

@@ -56,7 +56,7 @@ SuluClip opens at http://127.0.0.1:8787, on your computer only.
 | **Finds the moments** | Writes down what is said, asks your AI what a stranger would stop for, and cuts it to 9:16. Tell it in your own words what to look for. |
 | **Clips live streams** | Records a stream and clips it while it is still running, from loudness, chat and what is said. |
 | **Captions with style** | 23 ready-made looks or your own, word by word, with a hook on top. |
-| **Your language** | Captions in Punjabi (ਪੰਜਾਬੀ or Roman), Hindi, Urdu, Hinglish, English and nine more. |
+| **Your language** | Understands English, Punjabi, Hindi, Urdu, Arabic and Russian, and finds out which by itself. Captions in Punjabi (ਪੰਜਾਬੀ or Roman), Hindi, Urdu, Hinglish, English and nine more. |
 | **Made for gaming** | Finds the facecam and places it over the gameplay. Knows GTA, Fortnite, Minecraft and more, for better titles and tags. |
 | **Fix it by hand** | Re-trim in seconds, mark your own moments, or open the Studio for cuts, text, music and sounds. |
 | **Posts for you** | YouTube, Instagram, TikTok, X, LinkedIn and Threads: by hand, on a schedule, or as clips are made. |

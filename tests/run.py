@@ -140,6 +140,7 @@ def main() -> int:
                 ("the Studio: music, cuts, text and captions drawn onto a made clip", ["tests/test_studio.py"]),
                 ("Full videos deleted after a set time, keeping each clip's stretch", ["tests/test_keep_videos.py"]),
                 ("Clips ready sooner: drawn in pieces on idle processors, the same as in one go", ["tests/test_pieces.py"]),
+                ("Auto language, Punjabi caption timing, only the best clips", ["tests/test_spoken.py"]),
                 ("Russian: the GigaAM speech model, Cyrillic captions and fonts, \"клипни\"", ["tests/test_russian.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)

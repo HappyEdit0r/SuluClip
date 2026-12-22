@@ -108,6 +108,13 @@ ARABIC_NOTE = ("- The transcript is in Arabic letters. Speakers often mix in Eng
                "words they are.\n")
 
 
+PUNJABI_NOTE = ("- The transcript is Punjabi, in Gurmukhi letters, without punctuation. English words mixed in are written as they "
+                "sound (\"ਸਬਸਕ੍ਰਾਈਬ\" is \"subscribe\", \"ਕਲਿੱਪ\" is \"clip\"): read them as the English words they are. Write "
+                "hook, title, description, hashtags and highlight_words in Punjabi in Roman letters, the way people type "
+                "Punjabi in chats (\"eh ki ho gaya yaar\", \"kise nu nahi pata si\"): never in Hindi, never in Gurmukhi "
+                "letters. " + MIXED_ENGLISH + ".\n")
+HINDI_NOTE = ("- The transcript is in Devanagari letters, without punctuation. English words mixed in are written as they sound "
+              "(\"सब्सक्राइब\" is \"subscribe\"): read them as the English words they are.\n")
 CYRILLIC_NOTE = ("- The transcript is in Cyrillic letters. If the video is in Russian, Ukrainian, Belarusian or "
                  "Bulgarian, write hook, title, description, hashtags and highlight_words in that same language, in "
                  "Cyrillic letters: never in English, never transliterated (the English example headings above only "
@@ -115,10 +122,14 @@ CYRILLIC_NOTE = ("- The transcript is in Cyrillic letters. If the video is in Ru
 
 
 def _rules(min_len, max_len, transcript: str) -> str:
-    """The rules and the transcript, with a note about the language when the speech is in Arabic or Cyrillic letters:
+    """The rules and the transcript, with a note about the language when the speech is in Arabic, Indian or Cyrillic letters:
     in Arabic letters, English words may be hidden in them; in Cyrillic, the headings must stay in that language
     (the many English example headings otherwise pull them into English)."""
     note = ARABIC_NOTE if len(ARABIC_SCRIPT.findall(transcript)) > 40 else ""
+    if len(roman.GURMUKHI.findall(transcript)) > 40:
+        note += PUNJABI_NOTE
+    if len(roman.DEVANAGARI.findall(transcript)) > 40:
+        note += HINDI_NOTE
     if len(roman.CYRILLIC.findall(transcript)) > 40:
         note += CYRILLIC_NOTE
     return RULES.format(min_len=min_len, max_len=max_len, transcript=transcript, language=note)
@@ -969,6 +980,44 @@ def _phrase_words(phrases: list, dur: float) -> list:
     return out
 
 
+def _by_sound(heard: list, near: list) -> dict:
+    """The AI's words and the local model's, when they are written in different letters (the AI writes Punjabi, Hindi and
+    Urdu in Roman ones, the local model in Gurmukhi, Devanagari or Urdu script): paired in order by how they sound.
+    {number in heard: number in near}."""
+    a = [_sound_form(roman.to_roman(w["w"])) for w in heard]
+    b = [_sound_form(roman.to_roman(w["w"])) for w in near]
+    known = {}
+
+    def like(x, y):
+        if (x, y) not in known:
+            short = min(len(x), len(y))
+            r = 0.0
+            if x and y and max(len(x), len(y)) <= 2 * short + 1:
+                r = 1.0 if x == y else 0.0 if short < 2 else difflib.SequenceMatcher(None, x, y, autojunk=False).ratio()
+                # vowels are where two spellings of one spoken word differ most (vich, vicch, wich)
+                cx, cy = re.sub("[aeiou]", "", x), re.sub("[aeiou]", "", y)
+                if r < 1 and len(cx) >= 2 and cx == cy:
+                    r = max(r, 0.85)
+            known[(x, y)] = r if r >= 0.62 else 0.0
+        return known[(x, y)]
+    n, m = len(a), len(b)
+    best = np.zeros((n + 1, m + 1))
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            r = like(a[i - 1], b[j - 1])
+            best[i][j] = max(best[i - 1][j], best[i][j - 1], best[i - 1][j - 1] + r if r else 0)
+    pairs, i, j = {}, n, m
+    while i and j:
+        if best[i][j] == best[i - 1][j]:
+            i -= 1
+        elif best[i][j] == best[i][j - 1]:
+            j -= 1
+        else:
+            pairs[i - 1] = j - 1
+            i, j = i - 1, j - 1
+    return pairs
+
+
 def _place(heard: list, local: list, s: float, e: float) -> list:
     """The AI's words, put on the clock by the local transcript, whose timings come from the sound word by word (the
     AI's own timestamps can be seconds off). Words both have take the local timing, words between are spread over
@@ -981,10 +1030,14 @@ def _place(heard: list, local: list, s: float, e: float) -> list:
         return out
     a, b = [key(w["w"]) for w in out], [key(w["w"]) for w in near]
     fixed = {}
-    for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
-        for k in range(m.size):
-            if a[m.a + k]:
-                fixed[m.a + k] = (near[m.b + k]["s"], near[m.b + k]["e"])
+    script = lambda ws: sum(roman.needs_roman(w["w"]) for w in ws) > len(ws) / 2         # noqa: E731
+    if script(near) and not script(out):
+        fixed = {i: (near[j]["s"], near[j]["e"]) for i, j in _by_sound(out, near).items()}
+    else:
+        for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+            for k in range(m.size):
+                if a[m.a + k]:
+                    fixed[m.a + k] = (near[m.b + k]["s"], near[m.b + k]["e"])
     if len(fixed) < max(2, len(out) // 5):
         return out                                    # too little in common to time them by: the AI's own times stay
     keys = sorted(fixed)

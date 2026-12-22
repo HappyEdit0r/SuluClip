@@ -63,13 +63,23 @@ Pick a **caption language** when you add a video, or on a streamer's Setup page.
 (in Gurmukhi, ਪੰਜਾਬੀ, or in Roman letters), Hindi, Urdu, Hinglish, Spanish, Portuguese, French, German, Italian, Indonesian,
 Turkish, Russian and Vietnamese. The AI translates by meaning, line by line, and the heading follows.
 
-What SuluClip can *hear* is a separate thing. Its own speech models know English, Arabic and Russian. With **Gemini** as your
-AI, Gemini also listens to each clip, so Punjabi, Hindi and Urdu speech keeps its own words, written in Roman letters unless
-you pick the script.
+### Which language SuluClip hears
+
+What SuluClip can *hear* is a separate thing. Its speech models run on your own computer, one per language: English, Punjabi,
+Hindi, Urdu, Arabic and Russian. **Spoken language** is on **Auto**: SuluClip listens to a few stretches of the video, finds out
+which language it is, and gets that language's model the first time it's needed (about 188 MB for Punjabi, Hindi or Urdu, plus
+110 MB once for the language finder). The language it found is shown on the video's card. Pick the language yourself when it got
+it wrong, for example in a video that mixes two.
+
+- Hindi and Urdu sound the same when spoken, so Auto says Hindi for both. Pick **Urdu** if you want captions in Urdu script.
+- Punjabi, Hindi and Urdu speech is written in Roman letters unless you pick the script. With **Gemini** as your AI, Gemini also
+  listens to each clip and writes the words; SuluClip's own model puts each one on the moment it is said.
+- Live recordings can't wait to find out: on Auto they are heard in the language of the streamer's last video, or English. For
+  a streamer who speaks another language, pick it on their Setup page.
 
 ### Videos in Arabic
 
-SuluClip hears English by default. To clip videos in Arabic, add the Arabic speech model once in
+Auto finds Arabic too. You can also add the Arabic speech model yourself in
 **Settings → Speech models** (about 107 MB), or choose **Arabic** under Options when adding a video and SuluClip
 offers to download it. Set a creator's language on their Setup page so their live recordings use it too.
 It understands Modern Standard Arabic and everyday dialects, and the AI turns English words said in between
@@ -255,7 +265,8 @@ docker compose up -d --build
 
 Video work is done with `ffmpeg` and `yt-dlp`. Speech is transcribed with `sherpa-onnx` and NVIDIA's Parakeet
 model (English) and FastConformer Arabic model, both released by NVIDIA under the Creative Commons Attribution 4.0
-licence (CC-BY-4.0), and Sber's GigaAM v3 (Russian, MIT licence) as exported by the sherpa-onnx project. The Arabic
+licence (CC-BY-4.0), Sber's GigaAM v3 (Russian, MIT licence) as exported by the sherpa-onnx project, and AI4Bharat's
+IndicConformer (Punjabi, Hindi and Urdu, MIT licence). OpenAI's Whisper tiny (MIT licence) finds the language. The Arabic
 model was converted for sherpa-onnx with `tools/export_arabic_model.py`. Montserrat, Oswald and Russo One are under
 the SIL Open Font License (`studio/fonts/OFL-*.txt`).
 Data is kept per user: accounts in the database (SQLite on your own computer, PostgreSQL on a server), videos and
