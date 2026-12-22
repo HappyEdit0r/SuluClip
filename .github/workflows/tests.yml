@@ -1,0 +1,22 @@
+# The full test suite. Runs on pull requests, or by hand: Actions > Tests > Run workflow.
+name: Tests
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SULUCLIP_MODELS: ${{ github.workspace }}/../speech-models
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install -r requirements.txt
+      - run: python -m studio.fetch_model
+      - run: python tests/run.py

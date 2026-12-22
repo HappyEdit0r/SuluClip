@@ -1,0 +1,78 @@
+# Builds SuluClip-Setup.exe on Windows, installs it there, checks that it really runs, then publishes it.
+# New version: Actions > Release > Run workflow, and type a version number such as 1.0.1.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, for example 1.0.1"
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Check the version number
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Use three numbers, such as 1.0.1" }
+          $tags = git ls-remote --tags origin "refs/tags/v$env:VERSION"
+          if ($tags) { throw "Version $env:VERSION is already published" }
+      - name: Install NSIS and ffmpeg
+        run: |
+          choco install nsis ffmpeg -y --no-progress
+          if ($LASTEXITCODE) { throw "choco failed" }
+      - name: Build the setup file and the source ZIP
+        run: |
+          New-Item -ItemType Directory pay, dist | Out-Null
+          git archive --format=zip --prefix=SuluClip/ -o dist/SuluClip-source.zip HEAD
+          git archive --format=zip -o pay.zip HEAD
+          Expand-Archive pay.zip pay
+          Remove-Item -Recurse -Force pay/tests, pay/installer, pay/.github, pay/.devcontainer, pay/.gitignore, pay/.gitattributes, pay/.dockerignore
+          if (-not (Get-Content pay/SuluClip.bat -Raw).Contains("`r`n")) { throw "SuluClip.bat must have Windows line endings" }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVER=$env:VERSION" "/DSRC=$pwd\pay" "/DOUT=$pwd\dist\SuluClip-Setup.exe" installer\suluclip.nsi
+          if ($LASTEXITCODE) { throw "makensis failed" }
+      - name: Install it and start SuluClip
+        run: |
+          Start-Process dist\SuluClip-Setup.exe /S -Wait
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          cmd /c "`"$app\SuluClip.bat`" < nul"
+          if ($LASTEXITCODE) { Get-Content "$app\data\suluclip.log" -ErrorAction SilentlyContinue; throw "SuluClip.bat failed" }
+          $r = Invoke-WebRequest http://127.0.0.1:8787/app -UseBasicParsing
+          if ($r.Content -notmatch '<title>SuluClip</title>') { throw "The dashboard didn't open" }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\SuluClip.lnk")) { throw "No desktop icon" }
+      - name: Check speech to text on Windows
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')
+          $s.SetOutputToWaveFile("$pwd\say.wav", $f); $s.Speak("Welcome to the stream everyone, this is the best moment of the video."); $s.Dispose()
+          $wav = "$pwd\say.wav"
+          Set-Location "$env:LOCALAPPDATA\SuluClip"
+          .venv\Scripts\python.exe "$env:GITHUB_WORKSPACE\installer\check_speech.py" $wav
+          if ($LASTEXITCODE) { throw "Speech to text failed" }
+      - name: Uninstall keeps videos and settings
+        run: |
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Start-Sleep 3
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          Start-Process "$app\Uninstall.exe" /S -Wait; Start-Sleep 20
+          if (Test-Path "$app\studio") { throw "The program is still there" }
+          if (-not (Test-Path "$app\data")) { throw "The data folder was removed" }
+      - name: Publish
+        run: |
+          gh release create "v$env:VERSION" dist/SuluClip-Setup.exe dist/SuluClip-source.zip --target $env:GITHUB_SHA --title "SuluClip $env:VERSION" --notes "Download **SuluClip-Setup.exe** and run it. Windows may say it doesn't know this app, because the file isn't signed: choose More info, then Run anyway. Then add your own AI key on the AI page."
+          if ($LASTEXITCODE) { throw "Publishing failed" }

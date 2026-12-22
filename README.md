@@ -7,6 +7,8 @@ Paste a YouTube, Twitch or Kick link (or upload a file) and SuluClip finds the m
 9:16, adds word-by-word captions and a hook, and can post them to your connected accounts. It can also record a
 live stream and clip the highlights while the stream is still running.
 
+**[Download SuluClip for Windows](https://github.com/kanwarjotsahota01-a11y/SuluClip/releases/latest)**: get `SuluClip-Setup.exe` and run it.
+
 SuluClip is based on [PeakCut](https://github.com/haziqahmedqasmi/peakcut), an MIT-licensed open-source project. It is
 a separate project: it is not run or endorsed by PeakCut.
 
@@ -268,6 +270,15 @@ files are saved first in `data/my-changes`. If you installed with SuluClip-Setup
 it keeps your videos, clips and settings.
 
 Don't point this at the PeakCut repository: its versions would replace SuluClip's name, logo and changes.
+
+## Making a new version
+
+1. Change the code and push it to `main`.
+2. On GitHub, open **Actions → Release → Run workflow** and type the next version number, such as `1.0.1`.
+3. GitHub builds `SuluClip-Setup.exe`, installs and starts it on a Windows machine, and publishes it on the
+   **Releases** page only if that works.
+
+**Actions → Tests** runs the full test suite; it also runs by itself on pull requests.
 
 ## Deploy
 
