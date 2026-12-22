@@ -225,6 +225,13 @@ python -m studio.admin grant you@example.com
 
 **Actions → Tests** runs the full test suite; it also runs by itself on pull requests.
 
+## The web version
+
+`site/` is SuluClip as a web page. It works on a video file the visitor chooses, inside their own browser: the video is never
+uploaded, and with their own Gemini key only its sound goes to Google. It has no links from YouTube, no live recording and no
+posting: those need the Windows app or a server. Vercel publishes it from this repository with **Root Directory** set to `site`
+and no build command; every push to `main` updates it.
+
 ## Deploy
 
 [DEPLOY.md](../DEPLOY.md) walks through a single server with Docker: the app, PostgreSQL, and Caddy for HTTPS.

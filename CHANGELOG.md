@@ -1,5 +1,9 @@
 # What's new in SuluClip
 
+## Web version
+
+- SuluClip in the browser: choose a video, get captioned vertical clips, with nothing to install. The video stays on the device. It lives in `site/` and is published with Vercel.
+
 ## 1.1.0
 
 - Punjabi captions, in Gurmukhi (ਪੰਜਾਬੀ) or in Roman letters. Pick them as the caption language for a video or a streamer.

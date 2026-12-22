@@ -46,7 +46,7 @@ jobs:
           git archive --format=zip --prefix=SuluClip/ -o dist/SuluClip-source.zip HEAD
           git archive --format=zip -o pay.zip HEAD
           Expand-Archive pay.zip pay
-          Remove-Item -Recurse -Force pay/tests, pay/installer, pay/.github, pay/.devcontainer, pay/.gitignore, pay/.gitattributes, pay/.dockerignore
+          Remove-Item -Recurse -Force pay/tests, pay/site, pay/installer, pay/.github, pay/.devcontainer, pay/.gitignore, pay/.gitattributes, pay/.dockerignore
           if (-not (Get-Content pay/SuluClip.bat -Raw).Contains("`r`n")) { throw "SuluClip.bat must have Windows line endings" }
           function Build($version, $from, $to) {
             Set-Content "$from/VERSION" $version -NoNewline -Encoding ascii

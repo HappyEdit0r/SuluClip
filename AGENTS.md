@@ -49,6 +49,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
 | `studio/auth.py`, `studio/account.py`, `studio/admin.py` | Sign-in, deleting things, the admin dashboard |
 | `studio/db.py` | Database tables (SQLAlchemy core; SQLite or PostgreSQL) |
 | `studio/updates.py`, `studio/apply_update.py` | Finding and installing new versions: with git, or with a new setup file (Windows) |
+| `site/` | The web version (Vercel, root directory `site`): plain files, no build step, everything runs in the visitor's browser. `js/media.js` reads and writes video, `js/draw.js` draws captions and layouts, `js/ai.js` talks to Gemini with the visitor's own key |
 | `SuluClip.bat`, `start.py`, `installer/` | The Windows starter, first-time setup, and what builds SuluClip-Setup.exe |
 | `web/index.html` | The whole signed-in app, one file, no build step |
 

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SuluClip: long videos into short captioned clips, in your browser</title>
+<meta name="description" content="Pick a long video. SuluClip finds the moments worth sharing and makes vertical clips with word-by-word captions. The video stays on your device.">
+<meta name="theme-color" content="#1E1612">
+<meta property="og:title" content="SuluClip"><meta property="og:description" content="Long videos in. Short captioned clips out. Right in your browser.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preload" href="/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Poppins-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/" aria-label="SuluClip home"><img src="/logo-light.svg" alt="SuluClip" width="132" height="36"></a>
+  <nav aria-label="Main"><a href="#how" data-home>How it works</a><a href="#windows" data-home>Windows app</a>
+    <button type="button" class="ghost" id="keyBtn"><i class="dot"></i><span>Add AI key</span></button></nav>
+</header>
+
+<main>
+<section class="start" id="start">
+  <div class="pitch">
+    <h1>Drop in a long video. Take home the best clips.</h1>
+    <p class="lead">SuluClip listens for the moments worth sharing, cuts them to vertical and puts the words on screen as they are said.</p>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*,.mkv,.mov,.mp4,.webm,.ts">
+      <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M24 32V10m0 0-9 9m9-9 9 9M8 31v5a4 4 0 0 0 4 4h24a4 4 0 0 0 4-4v-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>Choose a video</b><span>or drop it here. MP4, MOV, WebM or MKV.</span>
+    </label>
+    <p class="err" id="openErr" role="alert"></p>
+    <p class="stay">The video never leaves this device. With your own Gemini key, only its sound goes to Google.</p>
+  </div>
+  <div class="demo">
+    <canvas id="demo" width="540" height="960" role="img" aria-label="A sample clip with moving captions"></canvas>
+    <div class="chips" id="demoStyles" role="group" aria-label="Try a caption style"></div>
+  </div>
+</section>
+
+<section class="work" id="work" hidden>
+  <div class="strip">
+    <div class="strip-top"><b id="fname"></b><span id="fmeta"></span><button type="button" class="ghost" id="another">Use another video</button></div>
+    <div class="wave" id="waveBox"><canvas id="wave"></canvas><div id="marks"></div><i id="head"></i></div>
+    <div class="strip-foot"><span id="hint">Drag across the sound to mark a moment yourself.</span><button type="button" class="btn small" id="addSel" hidden></button></div>
+  </div>
+  <div class="desk">
+    <aside class="find">
+      <form id="findForm">
+        <h2>Find clips</h2>
+        <div class="two"><label>How many<select id="count"><option>3</option><option selected>6</option><option>10</option><option>15</option></select></label>
+        <label>How long<select id="len"><option value="10-30">10 to 30 s</option><option value="15-60" selected>15 to 60 s</option><option value="45-90">45 to 90 s</option></select></label></div>
+        <label>Caption language<select id="lang"></select></label>
+        <label>What to look for (optional)<input id="focus" maxlength="200" placeholder="The part where he wins"></label>
+        <button class="btn primary" id="go">Find clips</button>
+        <p class="note" id="goNote"></p>
+      </form>
+      <div class="busy" id="busy" hidden role="status"><p id="busyText"></p><div class="bar"><i id="busyBar"></i></div><button type="button" class="ghost dark" id="stop">Stop</button></div>
+      <p class="err" id="findErr" role="alert"></p>
+      <div id="list" class="list"></div>
+    </aside>
+    <div class="stage">
+      <canvas id="view" width="1080" height="1920" role="img" aria-label="The clip"></canvas>
+      <video id="vid" playsinline preload="auto" hidden></video>
+      <div class="play"><button type="button" class="btn round" id="playBtn" aria-label="Play"></button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Place in the clip"><span id="clock">0:00</span></div>
+    </div>
+    <aside class="edit" id="edit"></aside>
+  </div>
+</section>
+
+<section class="how" id="how" data-homeonly>
+  <h2>How it works</h2>
+  <ol>
+    <li><h3>Choose a video</h3><p>A podcast, a stream recording, a lesson. Your browser reads it straight from your disk, so there is nothing to upload and a long file is fine.</p></li>
+    <li><h3>Let it listen</h3><p>With a Gemini key, the AI hears the whole thing and picks the moments. Without one, SuluClip finds the loudest reactions, and you can always mark a moment yourself.</p></li>
+    <li><h3>Fix and download</h3><p>Change the heading, any caption, the style or the cut. Then save the clip as an MP4, ready for Shorts, Reels and TikTok.</p></li>
+  </ol>
+</section>
+
+<section class="versions" id="windows" data-homeonly>
+  <div>
+    <h2>Two ways to use SuluClip</h2>
+    <p>The web version is for a video you already have. The Windows app does more, because it can keep working in the background.</p>
+    <p id="winGet" hidden><a class="btn primary" id="winLink" href="https://github.com/kanwarjotsahota01-a11y/SuluClip/releases/latest">Download for Windows</a></p>
+  </div>
+  <table>
+    <thead><tr><td></td><th scope="col">Web</th><th scope="col">Windows app</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Clips from a video file</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">Captions in Punjabi, Hindi, Urdu and more</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">YouTube, Twitch and Kick links</th><td>No, a browser isn't allowed to fetch them</td><td>Yes</td></tr>
+      <tr><th scope="row">Record live streams and clip them as they run</th><td>No</td><td>Yes</td></tr>
+      <tr><th scope="row">Post to your accounts</th><td>No, you download the clip</td><td>Yes</td></tr>
+      <tr><th scope="row">Which AI</th><td>Gemini</td><td>Gemini, OpenAI, Claude and others</td></tr>
+      <tr><th scope="row">Your clips after you close it</th><td>Gone, so download them first</td><td>Kept</td></tr>
+    </tbody>
+  </table>
+</section>
+</main>
+
+<footer data-homeonly>
+  <p>Clip videos you made or have permission to use. You are responsible for what you post.</p>
+  <p>SuluClip is free and open source (MIT). It is based on <a href="https://github.com/haziqahmedqasmi/peakcut">PeakCut</a>, but is a separate project and not run or endorsed by it. Video is read and written with <a href="https://mediabunny.dev">Mediabunny</a>. <a href="/licences.txt">All licences</a></p>
+</footer>
+
+<dialog id="keyDlg" aria-labelledby="keyH">
+  <form method="dialog" id="keyForm">
+    <h2 id="keyH">Your Gemini key</h2>
+    <p>Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and paste it here. Google sets its price and limits.</p>
+    <label>Key<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
+    <label>Model<select id="model" disabled><option>Check the key first</option></select></label>
+    <label class="tick"><input type="checkbox" id="remember">Remember the key in this browser. Leave this off on a shared computer.</label>
+    <p class="err" id="keyErr" role="alert"></p>
+    <div class="row"><button type="button" class="ghost dark" id="keyDrop" hidden>Remove key</button><span></span><button type="button" class="ghost dark" id="keyClose">Close</button><button type="submit" class="btn primary" id="keySave">Check and save</button></div>
+    <p class="note">The key goes from this browser to Google and nowhere else. SuluClip has no server that could see it.</p>
+  </form>
+</dialog>
+
+<dialog id="camDlg" aria-labelledby="camH">
+  <h2 id="camH">Where is the facecam?</h2><p>Drag a box around the streamer's camera.</p>
+  <div class="camBox"><canvas id="camPic"></canvas><i id="camSel"></i></div>
+  <div class="row"><span></span><button type="button" class="ghost dark" id="camClose">Cancel</button><button type="button" class="btn primary" id="camSave" disabled>Use this box</button></div>
+</dialog>
+<noscript><p class="err">SuluClip needs JavaScript to run in your browser.</p></noscript>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
