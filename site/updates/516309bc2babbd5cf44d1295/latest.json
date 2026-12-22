@@ -1,11 +1,11 @@
 {
- "tag_name": "v1.3.0",
- "published_at": "2026-12-22T18:27:17Z",
- "body": "- Live updates: new versions install by themselves while nothing is recording or being made and nobody is using SuluClip. On by default when SuluClip was installed with the setup file.\n- Updates has its own button in the menu on the left, showing On, Off or New version, and one under More. The switch is at the top of the page, with Check now next to it.\n- Updates are found even though the GitHub repository is private: SuluClip gets them from its own update page.\n- A copy from the ZIP says it can't update itself, and gives you the setup file that can.",
+ "tag_name": "v1.3.1",
+ "published_at": "2026-12-22T18:54:45Z",
+ "body": "- Fixed: installing a new version while SuluClip was still running left the old one going in the background, so nothing seemed to change. Opening SuluClip now closes the old one and starts the new one. If it is recording or making clips, it says so and waits.\n- Fixed: the \"Refresh now\" message that kept coming back after such an install.",
  "assets": [
   {
    "name": "SuluClip-Setup.exe",
-   "digest": "sha256:59595524323b08ecc93e2bd0687a71853ce00422b259be563ea25ea563ae0df2",
+   "digest": "sha256:c012f904eadcdf60a1a7c461703de32c57a896185fb32acce7c181dd5b282992",
    "browser_download_url": "https://suluclip.vercel.app/updates/516309bc2babbd5cf44d1295/SuluClip-Setup.exe"
   }
  ]
