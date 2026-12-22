@@ -103,3 +103,4 @@ jobs:
           if (-not $LASTEXITCODE) { throw "The internet wasn't cut off, so this check would mean nothing" }
           python installer\check_engine.py clip talk.mp4
           $a = $LASTEXITCODE; if ($a) { Get-Content "$app\data\suluclip.log" -Tail 60; throw "Making clips without the internet failed" }
+# (the four SuluAI files are in it too)
