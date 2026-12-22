@@ -573,9 +573,13 @@ def _nothing_running() -> bool:
 
 
 # ---------------------------------------------------------------- SuluClip as an app: an icon to open it, and closing it
+def _in_docker() -> bool:
+    return Path("/.dockerenv").exists()
+
+
 def _own_computer(request: Request):
     _admin(request)
-    if (config.ACCOUNTS and not config.PRIVATE) or not _on_this_computer(request) or Path("/.dockerenv").exists():
+    if (config.ACCOUNTS and not config.PRIVATE) or not _on_this_computer(request) or _in_docker():
         raise HTTPException(409, "This only works on the computer SuluClip runs on.")
 
 

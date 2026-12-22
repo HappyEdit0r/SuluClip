@@ -45,6 +45,7 @@ def tailscale(*args, wait=15):                       # a stand-in for the Tailsc
 
 private._program = lambda: "tailscale"
 private._ask = tailscale
+server._in_docker = lambda: False      # an ordinary computer, also when these tests run in a container
 HERE = {"Origin": "http://127.0.0.1:8787", "Host": "127.0.0.1:8787"}
 FAR = {"Origin": "https://laptop.tail1234.ts.net", "Host": "laptop.tail1234.ts.net", "X-Forwarded-For": "100.64.0.9", "X-Forwarded-Proto": "https"}
 new = lambda: TestClient(server.app, base_url="http://127.0.0.1:8787", client=("127.0.0.1", 50000), follow_redirects=False)      # noqa: E731
@@ -56,6 +57,9 @@ if not PHASE:
     for name, h in (("its Tailscale name", FAR), ("a faked local name through a tunnel", {**HERE, "X-Forwarded-For": "100.64.0.9"}),
                     ("a faked local name with Tailscale's own mark", {**HERE, "Tailscale-User-Login": "x@y.z"}), ("Funnel", {**HERE, "Tailscale-Funnel-Request": "?1"})):
         check(f"without sign-in, nobody gets in by {name}", c.get("/api/status", headers=h).status_code, 403)
+    server._in_docker = lambda: True
+    check("not offered in a container", c.get("/api/private", headers=HERE).status_code, 409)
+    server._in_docker = lambda: False
     check("it can't be shared without sign-in", c.post("/api/private/share", json={}, headers=HERE).status_code, 400)
     uid = auth.local_user().id
     (config.user_dir(uid) / "mine.txt").write_text("my videos")
