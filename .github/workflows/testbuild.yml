@@ -75,7 +75,7 @@ jobs:
       - name: The engine ends when SuluClip is closed by force
         run: |
           $app = "$env:LOCALAPPDATA\SuluClip"
-          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }     # (the second of the two may have ended with the first)
           python installer\check_engine.py gone; if ($LASTEXITCODE) { throw "The engine was left running" }
           cmd /c "`"$app\Start-SuluAI.bat`" < nul"; if ($LASTEXITCODE) { throw "It didn't start again" }
       - name: A video to clip, and the English speech model
