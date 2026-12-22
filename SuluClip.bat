@@ -33,7 +33,7 @@ winget install -e --id Python.Python.3.12 --scope user --accept-package-agreemen
 call :findPython
 if defined PY goto makeVenv
 echo.
-echo   Python was installed but can't be found yet. Close this window and open SuluClip again.
+echo   Python can't be found yet. If its setup finished, close this window and open SuluClip again.
 goto failed
 
 :makeVenv

@@ -3,7 +3,7 @@ changes come back on top when they fit. Runs on throwaway git folders; nothing i
 import json, os, shutil, stat, subprocess, sys, tempfile
 from pathlib import Path
 top = Path(tempfile.mkdtemp(prefix="pc-own-"))
-os.environ.update(SULUCLIP_DATA=str(top / "data0"), SULUCLIP_UPDATE_CHECK="1", DATABASE_URL="", SULUCLIP_AI_KEY="", SULUCLIP_AI_MODELS="",
+os.environ.update(SULUCLIP_DATA=str(top / "data0"), SULUCLIP_UPDATE_CHECK="1", SULUCLIP_UPDATE_REPO="example/suluclip", DATABASE_URL="", SULUCLIP_AI_KEY="", SULUCLIP_AI_MODELS="",
                   GIT_CONFIG_GLOBAL=str(top / "none"), GIT_CONFIG_NOSYSTEM="1")      # like a PC where git was never set up
 sys.path.insert(0, ".")
 from studio import config, updates as u
