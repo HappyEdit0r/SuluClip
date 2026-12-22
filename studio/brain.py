@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from . import ai, config, games, usage, roman
+from . import ai, config, games, localbrain, usage, roman
 
 WINDOW_SEC, OVERLAP_SEC = 15 * 60, 60
 
@@ -480,6 +480,7 @@ def _snap(clip, lines, words, min_len, max_len, duration):
 
 
 NEED_KEY = "Add your AI key first (the AI page, at the bottom of the sidebar). SuluClip needs it to find the moments."
+NEED_ENGINE = "Set up SULU AI Engine first (the AI page, at the bottom of the sidebar). SuluClip needs it to find the moments."
 
 
 class NoAI(RuntimeError):
@@ -490,7 +491,7 @@ def require_ai():
     """Called before a video or a recording starts: there has to be a key, and if the AI failed lately it has to
     answer one tiny request now. Raises ValueError with what to do."""
     if not config.ai_ready():
-        raise ValueError(NEED_KEY)
+        raise ValueError(NEED_ENGINE if localbrain.in_use() else NEED_KEY)
     if ai.problem["text"]:
         try:
             ai.test()
@@ -520,6 +521,8 @@ def find_clips(words, db, duration, title="", uploader="", max_clips=6, min_len=
     matching moments are kept, and the best others come back in the second answer's "spare". With force, it is asked to return its best moments instead of
     none. Raises NoAI when it could not be reached at all. `focus`: what the person clipping wants (a campaign's
     "what to look for"); `game`: the game being played, for its own rules and tags."""
+    if localbrain.in_use():                      # our own engine: smaller questions, made for a small model
+        return localbrain.find_clips(words, db, duration, title, uploader, max_clips, min_len, max_len, log, game, force, focus, ask)
     z = loud_zscore(db)
     lines = make_lines(words, z)
     if not lines:
@@ -623,6 +626,12 @@ def describe(text, title="", uploader="", game=None, timeout=None):
              "highlight_words": [], "reason": "Clipped by hand."}
     if len(text.split()) < 4:
         return blank
+    if localbrain.in_use():
+        try:
+            c = _tidy({**localbrain.write(text, title=title, game=game, purpose="Hand clip: title and hook")[0], "score": 0}, 0, 0, game)
+            return {**c, "reason": "Clipped by hand."}
+        except Exception:  # noqa: BLE001
+            return blank
     prompt = _one_prompt("A streamer's viewer clipped this moment by hand.", text, title, uploader, game)
     try:
         out, _m, _u = ask_ai(prompt, purpose="Hand clip: title and hook", timeout=timeout)
@@ -648,6 +657,9 @@ def post_text(text, title="", uploader="", game=None):
     On a game stream the AI reads the same game rules as when the clip was found."""
     if len(text.split()) < 4:
         raise ValueError("Too few words are spoken in this clip for the AI to write about it. Write the post text yourself.")
+    if localbrain.in_use():
+        c = _tidy(localbrain.write(text, title=title, game=game, purpose="Clip: post text")[0], 0, 0, game)
+        return {k: c[k] for k in ("title", "description", "hashtags")}
     out, _m, _u = ask_ai(_one_prompt("Write the post text for this short clip. The person posting it will read it first.",
                                      text, title, uploader, game), purpose="Clip: post text")
     c = _first(out)
@@ -1113,7 +1125,7 @@ def fix_heard(words: list, talk: str = "", title: str = "", lang: str = "") -> l
     or moved. Each change is checked on its own: the slot must still hold what was said there (or a word that
     sounds like it, or the same number in digits); one that doesn't is dropped and the rest are kept. A reply that
     changes too much at once (a rewrite, not a proofread) and the words stay as they were."""
-    if len(words) < 3:
+    if len(words) < 3 or localbrain.in_use() and not localbrain.proofreads(words, lang):
         return words
     prompt = FIX_HEARD.format(title=f"Video title: {_safe(title)}" if title else "", talk=_safe(talk, 3000) or "(none)",
                               passage=_safe(" ".join(w["w"] for w in words), 4000), n=len(words),
@@ -1487,7 +1499,7 @@ def _fix_caption_words(words: list, title: str = "", lang: str = "") -> list:
     The answer must have exactly one entry per original word, so every word keeps its own timing. An entry may be
     "" to drop a filler word, or hold two words joined by a space. If anything looks off, the original words are kept.
     """
-    if len(words) < 3:
+    if len(words) < 3 or localbrain.in_use():       # (our own engine reads a caption once, in fix_heard, not twice)
         return words
     # The Hindi, Urdu and Punjabi rule is only given for those videos. On an English video it is one more thing a small
     # model can get wrong (turning English into something else).

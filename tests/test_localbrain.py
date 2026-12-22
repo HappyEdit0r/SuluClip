@@ -1,0 +1,95 @@
+"""Finding clips with our own engine: short parts, two steps, each clip's texts from its own words only. No model needed."""
+import os
+import random
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.update(SULUCLIP_DATA=tempfile.mkdtemp(prefix="suluclip-lb-"), DATABASE_URL="", SULUCLIP_LOCAL_ONLY="1", SULUCLIP_FETCH_MODEL="0", SULUCLIP_UPDATE_CHECK="0")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import numpy as np  # noqa: E402
+
+from studio import ai, brain, engine, localbrain  # noqa: E402
+
+bad = []
+
+
+def check(what, got, want=True):
+    print(("  ok    " if got == want else "  FAIL  ") + what + ("" if got == want else f": {got!r}, not {want!r}"))
+    if got != want:
+        bad.append(what)
+
+
+engine.installed = lambda: True
+asked = []
+
+
+def call(model, prompt, schema, timeout=None, temperature=0.4, images=None, thinking=""):
+    asked.append(prompt)
+    full = ai._wrapped(prompt, schema)
+    room.append(localbrain.tokens(full) + ai.ENGINE_ANSWER_TOKENS)
+    if schema["type"] == "ARRAY":
+        times = [float(x[1:x.index("]")]) for x in prompt.splitlines() if x[:1] == "["]
+        return [{"start": t, "end": t + 20, "what": f"Moment at {t}", "category": "funny", "score": 90 if n == 1 and len(asked) == 1 else 60} for n, t in enumerate((times[0], times[len(times) // 2]))], 100, 10
+    if "second moment" in prompt:
+        raise RuntimeError("no answer")
+    return {"hook": "My grandmother thought I was talking to burglars, so she hit my monitor", "title": "T", "description": "", "hashtags": ["a b", "c"], "highlight_words": []}, 50, 10
+
+
+room = []
+ai.call = call
+PA = "ਅੱਛਾ ਇੱਕ ਮਿੰਟ ਮੈਂ ਸੈਟਿੰਗ ਦੇਖ ਲਵਾਂ ਤੇ ਹੁਣ ਅਸੀਂ ਅਗਲੇ ਹਿੱਸੇ ਵਿੱਚ ਜਾ ਰਹੇ ਹਾਂ".split()
+EN = "okay so let me just check the settings here and we go to the next part".split()
+
+
+def talk(vocab, secs, step):                       # step: seconds a word takes (0.25 is a very fast talker)
+    r, t, out = random.Random(1), 0.0, []
+    while t < secs:
+        out.append({"w": r.choice(vocab), "s": round(t, 2), "e": round(t + step * 0.8, 2)})
+        t += step if r.random() < 0.93 else step + 1
+    return out
+
+
+for name, vocab in (("English", EN), ("Punjabi", PA)):
+    words = talk(vocab, 3600, 0.25)
+    ls = brain.make_lines(words)
+    ps = localbrain.parts(ls)
+    check(f"an hour of fast {name}: every question fits the engine", max(localbrain.tokens(brain._fmt(p)) for p in ps) + 1500 + ai.ENGINE_ANSWER_TOKENS < engine.CONTEXT)
+    check("nothing is left out", {x["s"] for p in ps for x in p} == {x["s"] for x in ls})
+    check("each part begins inside the one before", all(b[0]["s"] <= a[-1]["s"] for a, b in zip(ps, ps[1:])))
+words = talk(EN, 1500, 0.4)
+clips, ai_ = brain.find_clips(words, np.zeros(1500), 1500.0, "My stream", "Me", max_clips=3, min_len=15, max_len=45)
+picks, writes = [p for p in asked if p.startswith("You choose")], [p for p in asked if p.startswith("You write")]
+check("as many clips as wanted, the best among them", (len(clips), max(c["score"] for c in clips)), (3, 90))
+check("one question about texts for each clip kept", len(writes), 3)
+check("each from its own words only", all(len(w.split("What is said in the clip:")[1].split()) < 150 for w in writes))
+check("the long prompt's example headings aren't in it", any(x in p for p in asked for x in ("rent money", "mic was still on", "buying a house", "really thought")), False)
+check("the rules come first, the same every time", len({p.split("Video title:")[0] for p in picks}), 1)
+check("a long heading is cut at a word", clips[0]["hook"], "My grandmother thought I was talking to…")
+check("in order of time, right lengths", clips == sorted(clips, key=lambda c: c["start"]) and all(14 <= c["end"] - c["start"] <= 46 for c in clips))
+check("nothing asked for more room than there is", max(room) < engine.CONTEXT)
+for s, want in ((" ".join(PA), "pa"), ("अच्छा एक मिनट मैं सेटिंग देख लेता हूँ", "hi"), ("اچھا ایک منٹ میں سیٹنگ دیکھ لوں", "ur"), (" ".join(EN), "")):
+    check(f"its letters say which language: {want or 'other'}", localbrain.spoken(s), want)
+engine.save_settings(mode="balanced")
+w = [{"w": x, "s": i, "e": i + .5} for i, x in enumerate(EN)]
+check("English captions are gone over", localbrain.proofreads(w, "en"))
+check("Punjabi ones aren't, also in Roman letters", (localbrain.proofreads([{"w": x, "s": 0, "e": 1} for x in PA]), localbrain.proofreads(w, "pa")), (False, False))
+engine.save_settings(mode="fast")
+check("nor any in Fast", localbrain.proofreads(w, "en"), False)
+
+# which chip: by how long a usual question takes, for each model on its own
+engine.save_settings(mode="quality")
+tries = {True: {"ok": True, "speed": 6.2, "read": 12.9, "why": ""}, False: {"ok": True, "speed": 5.2, "read": 31.1, "why": ""}}       # measured on a GTX 1650
+engine._try = lambda gpu: {**tries[gpu], "usual": round(engine.usual_seconds(tries[gpu]["read"], tries[gpu]["speed"]))}
+engine.start = engine.stop = lambda *a, **k: None
+engine._usable_mode = engine.mode
+got = engine.choose_hardware()
+check("a card that writes faster but reads much slower isn't used", (engine.uses_gpu(), got["gpu"]["usual"], got["cpu"]["usual"]), (False, 350, 177))
+engine.save_settings(mode="balanced")
+tries[True] = {"ok": True, "speed": 30, "read": 400, "why": ""}
+check("another mode is measured on its own", engine.measured(), {})
+engine.choose_hardware(again=False)
+check("and may use the card", engine.uses_gpu("balanced"), True)
+check("the first one's answer stays", engine.uses_gpu("quality"), False)
+print("\nAll good." if not bad else f"\n{len(bad)} failed.")
+sys.exit(bool(bad))

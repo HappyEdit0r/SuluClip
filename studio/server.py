@@ -110,6 +110,7 @@ def _startup():
     updates.start(idle=_nothing_running)   # looks for a newer SuluClip every minute, in the background
     discover.warm_up()
     engine.clear_leftover()
+    engine.measure_soon()
     from . import private
     private.local_key()
 
@@ -2750,6 +2751,7 @@ def engine_put(request: Request, body: dict = Body(...)):
         if body["mode"] not in engine.MODES:
             raise HTTPException(400, "Choose Fast, Balanced or Quality.")
         engine.save_settings(mode=body["mode"])
+        engine.measure_soon(1)
     ai.clear_problem()
     usage.forget_all()
     ctx.bump()

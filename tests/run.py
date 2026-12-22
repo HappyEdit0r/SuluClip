@@ -60,6 +60,7 @@ def main() -> int:
                 ("big uploads in pieces", ["tests/test_upload_parts.py", BASE]),
                 ("AI services", ["tests/test_ai.py"]),
                 ("SULU AI Engine and Local only", ["tests/test_engine.py"]),
+                ("finding clips with SULU AI Engine", ["tests/test_localbrain.py"]),
                 ("private access for two people", ["tests/test_private.py"]),
                 ("the frame that follows the speaker", ["tests/test_track.py"]),
                 ("AI model lists and Save-and-test failures", ["tests/test_ai_catalog.py"]),

@@ -15,7 +15,7 @@ os.environ.update(DATABASE_URL="", SULUCLIP_AI_PROVIDER="", SULUCLIP_AI_MODELS="
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np  # noqa: E402
 
-from studio import ai, brain, engine  # noqa: E402
+from studio import ai, brain, engine, localbrain  # noqa: E402
 
 PLAIN = {
     "English": ["okay so let me just check the settings here for a second", "yeah the menu is loading give it a moment", "I think I need to go left over here maybe",
@@ -73,7 +73,7 @@ def main():
         print(f"\n===== {mode}: {engine.MODELS[mode]['label']}", flush=True)
         t = time.time()
         engine.setup(mode)
-        print(f"setup, with the download: {time.time() - t:.0f} s; measured: {engine.settings()['bench']}", flush=True)
+        print(f"setup, with the download: {time.time() - t:.0f} s; measured: {engine.measured()}", flush=True)
         real = ai.call
         sizes = []
 
@@ -101,7 +101,10 @@ def main():
             print(f"\n{lang}, {minutes} min: found {sum(hit)} of {len(hit)} good moments, {len(clips)} clips, {time.time() - t:.0f} s, "
                   f"{rss():.1f} GB, speed {engine._run['speed']}/s, reads {engine._run['read']}/s\n  questions (in, out, seconds): {sizes}", flush=True)
             for c in clips:
-                print("   ", {k: (round(v, 1) if isinstance(v, float) else v) for k, v in c.items() if k in ("start", "end", "score", "title", "hook", "hashtags")}, flush=True)
+                print("   ", {k: (round(v, 1) if isinstance(v, float) else v) for k, v in c.items() if k in ("start", "end", "score", "title", "hook", "description", "hashtags", "highlight_words", "reason")}, flush=True)
+                if lang != "English" and minutes == 6:         # the same clip's texts asked for in English, to compare
+                    said = " ".join(w["w"] for w in words if c["start"] <= w["s"] < c["end"])
+                    print("        in English:", localbrain.write(said, c["reason"], "Test stream", language="en")[0], flush=True)
         ai.call = real
     engine.stop()
     print(f"\nGood moments missed: {failed}")

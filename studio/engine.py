@@ -407,7 +407,7 @@ def start(m: str = "", gpu: bool | None = None) -> None:
         if _alive() and _run["model"] == m and gpu is None and _answers():
             return
         stop(wanted=True)
-        gpu = settings().get("gpu", True) is not False if gpu is None else gpu
+        gpu = uses_gpu(m) if gpu is None else gpu
         folder().mkdir(parents=True, exist_ok=True)
         if clear_leftover():
             time.sleep(1)                        # its memory is given back
@@ -568,17 +568,39 @@ def token() -> str:
     return _run["token"]
 
 
+_measure = threading.RLock()              # held while the speeds are measured: questions wait for that, and it for them
+
+
+def measured(m: str = "") -> dict:
+    """What was measured for this mode's model on this computer, or {}."""
+    b = (settings().get("benches") or {}).get(MODELS[m or mode()]["id"]) or {}
+    return b if b.get("way") == WAY and b.get("build") == BUILD else {}
+
+
+def uses_gpu(m: str = "") -> bool:
+    return measured(m).get("use", True) is not False
+
+
+def _keep(m: str, **kw) -> dict:
+    b = {**measured(m), **kw, "way": WAY, "build": BUILD}
+    save_settings(benches={**(settings().get("benches") or {}), MODELS[m]["id"]: b})
+    return b
+
+
 class using:
     """While SuluClip asks it something: started if it isn't running, and not stopped for being idle. One that ended by
     itself in the middle (a crash) is started again; three times in ten minutes is enough, then it says why."""
     def __enter__(self):
+        with _measure:
+            pass
         now = time.time()
         if _run["wanted"] and not _alive() and _run["proc"] is not None:
             _run["crashes"] = [t for t in _run["crashes"] if now - t < 600] + [now]
             if len(_run["crashes"]) > 3:
                 raise RuntimeError(f"SULU AI Engine keeps stopping. {_last_words()}")
-            if len(_run["crashes"]) == 2 and settings().get("gpu", True) is not False:
-                save_settings(gpu=False, why="It stopped twice on the graphics card, so it uses the processor now.")
+            m = _usable_mode()
+            if len(_run["crashes"]) == 2 and m and uses_gpu(m):
+                _keep(m, use=False, why="It stopped twice on the graphics card, so it uses the processor now.")
         start()
         with _lock:
             _run["busy"] += 1
@@ -641,37 +663,74 @@ def ask_raw(prompt: str, schema: dict, timeout: float = 600, temperature: float 
         return json.loads(d["choices"][0]["message"]["content"]), d.get("timings") or {}
 
 
+# Finding clips is mostly reading: a question holds about this much, the answer about that much. How long that takes decides
+# between the graphics card and the processor, not how fast it writes (a card that holds half of the model can write a little
+# faster and read much slower, as a GTX 1650 does with the 9B model).
+USUAL_IN, USUAL_OUT = 4000, 250
+WAY = 2                      # how it is measured: a new number has every computer measure again
+_PADDING = "They also talk about the map, the weather, what to eat tonight and which way to walk. Nothing of it matters here. "
+
+
+def usual_seconds(read: float, write: float) -> float:
+    return USUAL_IN / max(read, 0.1) + USUAL_OUT / max(write, 0.1)
+
+
 def _try(gpu: bool) -> dict:
-    """Start it this way and ask something with a known answer: a card or driver that computes nonsense is found out here."""
+    """Start it this way and ask something with a known answer, after a long text to read: a card or driver that computes
+    nonsense is found out here, and the speeds are those of real work."""
     try:
         stop()
         start(gpu=gpu)
         began = time.time()
-        out, t = ask_raw(_CHECK, _CHECK_SHAPE)
+        out, t = ask_raw(_PADDING * 55 + _CHECK, _CHECK_SHAPE)
         ok = str(out.get("winner", "")).strip().lower().startswith("bob") and out.get("rounds") == 9
         return {"ok": ok, "speed": round(float(t.get("predicted_per_second") or 0), 1), "read": round(float(t.get("prompt_per_second") or 0), 1),
+                "usual": round(usual_seconds(float(t.get("prompt_per_second") or 0), float(t.get("predicted_per_second") or 0))),
                 "seconds": round(time.time() - began, 1), "vram": (gpu_now() or {}).get("used"), "why": "" if ok else "It answered nonsense."}
     except Exception as e:  # noqa: BLE001 - this way doesn't work here
         return {"ok": False, "speed": 0.0, "read": 0.0, "why": str(e)[:200]}
 
 
-def choose_hardware(again: bool = True) -> dict:
-    """Measured, not guessed: the graphics card if it answers right and faster than the processor alone."""
-    had = settings().get("bench") or {}
-    if not again and had.get("model") == model_id() and had.get("build") == BUILD and settings().get("gpu") is not None:
+def choose_hardware(again: bool = True, m: str = "") -> dict:
+    """Measured, not guessed: the graphics card if it answers right and does a usual question sooner than the processor."""
+    m = m or _usable_mode()
+    if not again and measured(m):
         start()
-        return had
-    card = _try(True)
-    chip = _try(False)
-    if not card["ok"] and not chip["ok"]:
+        return measured(m)
+    with _measure:
+        until = time.time() + 1800
+        while _run["busy"] and time.time() < until:           # a question that was asked before: finished first
+            time.sleep(1)
+        card = _try(True)
+        chip = _try(False)
+        if not card["ok"] and not chip["ok"]:
+            stop()
+            raise RuntimeError(f"The engine was installed but doesn't work here. {chip['why'] or card['why']}")
+        use = card["ok"] and (not chip["ok"] or card["usual"] <= chip["usual"])
+        got = _keep(m, use=use, gpu=card, cpu=chip, at=time.time(), why="" if use else card["why"] or "It reads faster than the graphics card here")
         stop()
-        raise RuntimeError(f"The engine was installed but doesn't work here. {chip['why'] or card['why']}")
-    use = card["ok"] and (not chip["ok"] or card["speed"] >= chip["speed"] * 0.9)
-    bench = {"gpu": card, "cpu": chip, "model": model_id(), "build": BUILD, "at": time.time()}
-    save_settings(gpu=use, bench=bench, why="" if use else card["why"] or "The processor was faster here.")
-    stop()
-    start()
-    return bench
+        start()
+        return got
+
+
+def measure_soon(wait: float = 20) -> None:
+    """After an update that measures in a new way, or a change of mode: measured once in the background."""
+    if not installed() or measured(_usable_mode()) or _job_lock.locked():
+        return
+
+    def go():
+        time.sleep(wait)
+        if not _job_lock.acquire(blocking=False):
+            return
+        try:
+            work.update(doing="Trying it on this computer", percent=99, error="", of="")
+            choose_hardware(again=False)
+            work.update(doing="", percent=100)
+        except Exception as e:  # noqa: BLE001 - said on the page
+            work.update(doing="", error=str(e)[:300])
+        finally:
+            _job_lock.release()
+    threading.Thread(target=go, daemon=True, name="engine-measure").start()
 
 
 # ---------------------------------------------------------------- real numbers for the page
@@ -708,9 +767,9 @@ def status() -> dict:
     disk = shutil.disk_usage(config.DATA_DIR)
     return {"supported": supported(), "local_only": local_only(), "installed": installed(), "running": running,
             "busy": _run["busy"] > 0, "mode": m, "using": _run["model"] if running else "", "where": _run["where"],
-            "gpu_on": settings().get("gpu", True) is not False, "why": settings().get("why") or "", "error": _run["error"],
+            "gpu_on": uses_gpu(), "why": measured().get("why") or "", "error": _run["error"],
             "setup": dict(work), "build": BUILD, "speed": _run["speed"], "read": _run["read"], "answers": _run["answers"],
-            "autostart": shortcut.autostart(), "bench": settings().get("bench") or None, "idle_minutes": IDLE // 60,
+            "autostart": shortcut.autostart(), "bench": measured() or None, "idle_minutes": IDLE // 60,
             "modes": [{"mode": k, "model": d["label"], "mb": d["mb"], "ready": model_ready(k), "licence": LICENCE, "about": d["about"]}
                       for k, d in MODELS.items()],
             "machine": {"cpu": round(load.numbers()["cpu"]), "ram_used": load.numbers()["ram_used"], "ram_total": load.numbers()["ram_total"],
@@ -815,11 +874,11 @@ def main(argv=None) -> int:
             return 1
         finally:
             done.set()
-        b = settings().get("bench") or {}
-        print(f"\n  SULU AI Engine works. Mode: {mode()} ({MODELS[mode()]['label']}), on the {'graphics card' if settings().get('gpu') else 'processor'}.")
+        b = measured()
+        print(f"\n  SULU AI Engine works. Mode: {mode()} ({MODELS[mode()]['label']}), on the {'graphics card' if uses_gpu() else 'processor'}.")
         for k, name in (("gpu", "Graphics card"), ("cpu", "Processor")):
             if b.get(k):
-                print(f"  {name}: {b[k]['speed']} tokens a second" if b[k]["ok"] else f"  {name}: not used. {b[k]['why']}")
+                print(f"  {name}: reads {b[k]['read']} and writes {b[k]['speed']} tokens a second, about {b[k]['usual']} s for a usual question" if b[k]["ok"] else f"  {name}: not used. {b[k]['why']}")
         stop()
         return 0
     if what == "test":

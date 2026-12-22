@@ -6367,7 +6367,7 @@ function engDraw() {
   const m = e.machine, g = m.gpu, none = "Can't be read here", v = e.videos;
   const rows = [
     ["Runs on", !e.installed ? "Not set up yet" : !e.bench ? "Tested during setup" : e.gpu_on ? `Graphics card${g ? `, ${g.name}` : ""}` : `Processor${e.why ? `. ${e.why}` : ""}`],
-    ["Speed", e.speed ? `${e.speed} tokens a second, last answer` : e.bench ? `${(e.gpu_on ? e.bench.gpu : e.bench.cpu).speed} tokens a second when it was set up` : "Measured during setup"],
+    ["Speed", e.speed ? `Reads ${e.read}, writes ${e.speed} tokens a second` : e.bench ? (x => `Reads ${x.read}, writes ${x.speed} tokens a second when it was set up`)(e.gpu_on ? e.bench.gpu : e.bench.cpu) : "Measured during setup"],
     ["Videos", `${v.working} being made, ${v.waiting} waiting, ${v.done} finished`],
     ["Processor", `${m.cpu}% in use`],
     ["Memory", m.ram_total ? `${m.ram_used} of ${m.ram_total} GB in use` : none],
@@ -6552,7 +6552,7 @@ function drawUsage() {
       <div class="tile"><i>${ic("chart")}</i><b>${fmtK(k.today_tokens)}</b><span>Tokens today</span></div>
       <div class="tile"><i>${ic("scissors")}</i><b>${(k.calls_total || 0).toLocaleString()}</b><span>AI calls in total</span></div>
       <div class="tile"><i>${ic("receipt")}</i><b>${fmtK(k.tokens_total)}</b><span>Tokens in total</span></div></div>
-    <div class="card"><div class="card-head"><div><h2>Tokens per day</h2><p class="sub">Last 30 days. Your AI provider bills you for these directly.</p></div></div>${tokenChart(k.daily || [])}</div>
+    <div class="card"><div class="card-head"><div><h2>Tokens per day</h2><p class="sub">Last 30 days. ${k.local_only ? "On your own computer they cost nothing." : "Your AI provider bills you for these directly."}</p></div></div>${tokenChart(k.daily || [])}</div>
     <div class="split">
       <div class="card"><div class="card-head"><div><h2>What it was used for</h2><p class="sub">By kind of AI work, all time</p></div></div>${hbars(k.by_purpose || [])}</div>
       <div class="card"><div class="card-head"><div><h2>By creator</h2><p class="sub">All time</p></div></div>${hbars(k.by_creator || [])}</div>
