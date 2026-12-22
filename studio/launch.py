@@ -72,6 +72,7 @@ def _python() -> str:
 
 def _start(port: int):
     env = {**os.environ, "SULUCLIP_PORT": str(port), "PYTHONIOENCODING": "utf-8"}
+    (config.DATA_DIR / "closed").unlink(missing_ok=True)
     log = open(config.DATA_DIR / "suluclip.log", "ab")  # noqa: SIM115 - handed to the server, which keeps it open
     how = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
     subprocess.Popen([_python(), "-m", "studio.server"], cwd=config.ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **how)

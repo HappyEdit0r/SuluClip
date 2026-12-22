@@ -6338,7 +6338,7 @@ const engGB = mb => (mb / 1000).toFixed(1) + " GB";
 const engName = m => ({fast: "Fast", balanced: "Balanced", quality: "Quality"})[m] || "";
 function engDraw() {
   const e = S.eng, box = $("#aieng"), busy = !!e.setup.doing, cur = e.modes.find(m => m.mode === e.mode);
-  const look = JSON.stringify([busy, e.installed, e.mode, e.local_only, e.running, e.modes.map(m => m.ready), e.setup.error, e.error, e.supported]);
+  const look = JSON.stringify([busy, e.installed, e.mode, e.local_only, e.running, e.modes.map(m => m.ready), e.setup.error, e.error, e.supported, e.autostart]);
   if (look !== engShown) {
     engShown = look;
     const state = busy ? `<span class="pill warn">Setting up</span>` : !e.installed ? `<span class="pill warn">Not set up</span>`
@@ -6357,6 +6357,7 @@ function engDraw() {
           ${e.running ? `<button class="btn" data-act="engdo" data-v="stop">Stop</button>` : ""}<button class="btn" data-act="engdo" data-v="repair">Repair</button>` : ""}
       </div>
       <label class="sw"><input type="checkbox" data-engonly ${e.local_only ? "checked" : ""}><span>Local only<br><span class="help" style="font-weight:400">Use nothing but this engine. No other AI service is contacted, even if a key is saved.</span></span></label>
+      ${e.autostart === null ? "" : `<label class="sw" style="margin-top:12px"><input type="checkbox" data-engauto ${e.autostart ? "checked" : ""}><span>Start with Windows<br><span class="help" style="font-weight:400">SuluClip opens in the background when you sign in, and starts again if it crashes.</span></span></label>`}
       <dl class="kv" id="eng_live" style="margin-top:16px"></dl>
       ${e.modes.some(m => m.ready) ? `<p class="help" style="margin:0">Downloaded models: ${e.modes.filter(m => m.ready).map(m => `${esc(m.model)} (${engGB(m.mb)}, ${esc(m.licence)}) <button type="button" class="ai-link" data-act="engdel" data-v="${m.mode}">Remove</button>`).join(", ")}</p>` : ""}
     </div>`;
@@ -6378,6 +6379,12 @@ function engDraw() {
   if (live) live.innerHTML = rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(String(b))}</dd></div>`).join("");
 }
 document.addEventListener("change", async e => {
+  if (e.target.dataset?.engauto !== undefined) {
+    const on = e.target.checked;
+    try { S.eng = await send("/api/engine", {autostart: on}, "PUT"); engDraw(); toast(on ? "SuluClip starts with Windows now." : "SuluClip no longer starts with Windows.", "ok"); }
+    catch (er) { e.target.checked = !on; toast(er.message, "bad"); }
+    return;
+  }
   if (e.target.dataset?.engonly === undefined) return;
   const on = e.target.checked;
   if (!on && !await ask("Use outside AI services?", "What is said in your videos is then sent to the service you choose, and it may charge you.", "Switch off Local only", false)) { e.target.checked = true; return; }

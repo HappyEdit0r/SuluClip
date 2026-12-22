@@ -7,7 +7,10 @@ starts it when a video needs it and stops it when it has had nothing to do for a
 
     python -m studio.engine setup [fast|balanced|quality]     get everything and see that it works
     python -m studio.engine repair                            check every file again, get the broken ones anew
-    python -m studio.engine status | test | stop
+    python -m studio.engine status | test | stop | on         on: open SuluClip in the background, with the engine started
+
+Setup-SuluAI.bat, Start-SuluAI.bat, Stop-SuluAI.bat and Repair-SuluAI.bat run these. When SuluClip is open they ask it to do
+the work, so there is never a second engine.
 
 It only ever listens on this computer (127.0.0.1), on a port of its own, and only answers with the password made up for each
 start, so no web page and no other program can use it.
@@ -699,14 +702,14 @@ def _size(d: Path) -> int:
 
 def status() -> dict:
     """Everything the engine's part of the AI page shows. Every number is measured; what can't be read is None."""
-    from . import load
+    from . import load, shortcut
     m, running = mode(), _alive()
     disk = shutil.disk_usage(config.DATA_DIR)
     return {"supported": supported(), "local_only": local_only(), "installed": installed(), "running": running,
             "busy": _run["busy"] > 0, "mode": m, "using": _run["model"] if running else "", "where": _run["where"],
             "gpu_on": settings().get("gpu", True) is not False, "why": settings().get("why") or "", "error": _run["error"],
             "setup": dict(work), "build": BUILD, "speed": _run["speed"], "read": _run["read"], "answers": _run["answers"],
-            "bench": settings().get("bench") or None, "idle_minutes": IDLE // 60,
+            "autostart": shortcut.autostart(), "bench": settings().get("bench") or None, "idle_minutes": IDLE // 60,
             "modes": [{"mode": k, "model": d["label"], "mb": d["mb"], "ready": model_ready(k), "licence": LICENCE, "about": d["about"]}
                       for k, d in MODELS.items()],
             "machine": {"cpu": round(load.numbers()["cpu"]), "ram_used": load.numbers()["ram_used"], "ram_total": load.numbers()["ram_total"],
@@ -714,9 +717,83 @@ def status() -> dict:
                         "engine_gb": round(_size(folder()) / 1e9, 2)}}
 
 
+def _app(what: str = "", body: dict | None = None) -> dict | None:
+    """Ask the SuluClip that is open: its engine's status after it. None when none is open."""
+    at = f"http://127.0.0.1:{config.PORT}"
+    try:
+        if httpx.get(at + "/healthz", timeout=3, trust_env=False).status_code != 200:
+            return None
+        r = httpx.post(f"{at}/api/engine/{what}", json=body or {}, headers={"Origin": at}, timeout=300, trust_env=False) if what else \
+            httpx.get(at + "/api/engine", timeout=30, trust_env=False)
+    except httpx.HTTPError:
+        return None
+    if r.status_code in (401, 404):
+        raise RuntimeError("SuluClip is open and asks for a sign-in, so do this on its AI page.")
+    if r.status_code != 200:
+        raise RuntimeError(r.json().get("detail") or "SuluClip couldn't do that.")
+    return r.json()
+
+
+def look_around() -> list:
+    """What this computer has of what SuluClip and the engine need: (what, is it fine, in words)."""
+    import platform
+
+    from . import load, tools
+    n, g, disk = load.numbers(), gpu_now(), shutil.disk_usage(config.DATA_DIR)
+    need = (sum(d["mb"] for k, d in MODELS.items() if k == mode() and not model_ready(k)) + 200) / 1000
+    return [("Python", (3, 11) <= sys.version_info[:2] <= (3, 13), platform.python_version()),
+            ("Processor", supported(), f"{os.cpu_count()} threads"),
+            ("Memory", not n["ram_total"] or n["ram_total"] >= 7, f"{n['ram_total']} GB, {n['ram_used']} GB in use"),
+            ("Graphics card", True, f"{g['name']}, {(g['total'] or 0) / 1024:.0f} GB, driver {g['driver']}" if g else "no NVIDIA card or driver found (the processor is used, or another card)"),
+            ("ffmpeg", not tools.missing(), "found" if not tools.missing() else "missing. " + tools.HELP),
+            ("Free space", disk.free / 1e9 > need + 1, f"{disk.free / 1e9:.0f} GB free, about {need:.1f} GB to download")]
+
+
+def _follow() -> int:
+    """Show the setup that SuluClip is doing, until it ends."""
+    last = ""
+    while True:
+        s = _app()
+        if s is None:
+            print("  SuluClip was closed. Run this again to go on.")
+            return 1
+        w = s["setup"]
+        line = f"  {w['doing']}" + (f" ({w['of']}): {w['percent']}%" if w["of"] else "")
+        if not w["doing"]:
+            print(f"  {w['error']}" if w["error"] else f"  SULU AI Engine works. Mode: {s['mode']}, on the {'graphics card' if s['gpu_on'] else 'processor'}.")
+            return int(bool(w["error"]))
+        if line != last:
+            print(line, flush=True)
+            last = line
+        time.sleep(1)
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     what = argv[0] if argv else "status"
+    try:
+        if what in ("setup", "repair"):
+            for name, fine, words in look_around():
+                print(f"  {'ok ' if fine else '!! '} {name}: {words}")
+            print()
+            if _app(what, {"mode": argv[1] if len(argv) > 1 else ""}):
+                return _follow()
+        elif what == "stop" and _app("stop"):
+            print("  Stopped. Its memory is free again. It starts by itself when a video needs it.")
+            return 0
+        elif what == "on":
+            from . import launch
+            if _app() is None:
+                launch._start(config.PORT)
+                until = time.time() + 120
+                while _app() is None and time.time() < until:
+                    time.sleep(1)
+            s = _app("start")
+            print("  SuluClip and SULU AI Engine are running." if s else f"  SuluClip didn't start. See {config.DATA_DIR / 'suluclip.log'}")
+            return 0 if s else 1
+    except RuntimeError as e:
+        print(f"  {e}")
+        return 1
     if what in ("setup", "repair"):
         done = threading.Event()
 
@@ -748,7 +825,7 @@ def main(argv=None) -> int:
         stop()
         return 0
     if what == "stop":
-        stop()
+        print("  Stopped." if clear_leftover() else "  It wasn't running.")
         return 0
     s = status()
     print(json.dumps({k: s[k] for k in ("supported", "installed", "local_only", "mode", "gpu_on", "why", "machine")}, indent=1))

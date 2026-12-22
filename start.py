@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DONE = ROOT / ".venv" / "suluclip-ready.txt"
+LOOK, GONE = 30, 180      # seconds: how often SuluClip is looked for, and how long it is away before that is a crash
 LONGEST = 100       # Windows can't load the speech library from a folder whose path is much longer than this
 
 
@@ -89,9 +90,42 @@ def update() -> int:
     return 0
 
 
+def background() -> int:
+    """What Windows runs when you sign in, if Start with Windows is on (AI page): SuluClip in the background, no window. It
+    stays and looks every half minute: a SuluClip that ended by itself (a crash) is started again, one that was closed on
+    purpose or is being updated is left alone. Five starts in an hour that didn't last are enough."""
+    import time
+    os.chdir(ROOT)
+    if not ready():
+        return 1                                  # not set up, or something new to install: that is done with a window open
+    from studio import config, launch, shortcut
+    if not shortcut.only_one("background"):
+        return 0
+    if not launch._running(config.PORT):
+        launch._start(config.PORT)
+    down, starts = 0, []
+    while shortcut.autostart() or os.name != "nt":
+        time.sleep(LOOK)
+        if launch._running(config.PORT) or (config.DATA_DIR / "closed").exists() or not ready():
+            down = 0
+            continue
+        down += LOOK
+        if down < GONE:                           # starting up, or being updated
+            continue
+        starts = [t for t in starts if time.time() - t < 3600]
+        if len(starts) >= 5:
+            return 1
+        starts.append(time.time())
+        down = 0
+        launch._start(config.PORT)
+    return 0
+
+
 def main() -> int:
     if "--update" in sys.argv[1:]:
         return update()
+    if "--background" in sys.argv[1:]:
+        return background()
     os.chdir(ROOT)
     if not (3, 11) <= sys.version_info[:2] <= (3, 13):
         say(f"SuluClip needs Python 3.11, 3.12 or 3.13. This is {sys.version.split()[0]}.")

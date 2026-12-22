@@ -569,6 +569,8 @@ def app_quit(request: Request):
     _own_computer(request)
     if not _nothing_running():
         raise HTTPException(409, "Something is still recording or being made. Stop it, or wait for it to finish.")
+    (config.DATA_DIR / "closed").write_text("", encoding="utf-8")     # closed on purpose: not a crash (start.py --background)
+    engine.stop()
     threading.Timer(1.0, os._exit, args=(0,)).start()
     return {"ok": True}
 
@@ -2619,6 +2621,12 @@ def engine_do(request: Request, what: str, body: dict = Body(default={})):
 def engine_put(request: Request, body: dict = Body(...)):
     """Local only on or off, and the mode. The outside service's settings are never touched here."""
     _admin(request)
+    if "autostart" in body:
+        _own_computer(request)
+        try:
+            shortcut.set_autostart(body["autostart"] is True)
+        except (OSError, RuntimeError):
+            raise HTTPException(500, "Windows didn't let SuluClip change that.")
     if "local_only" in body:
         if config.env("SULUCLIP_LOCAL_ONLY", "") in ("0", "1"):
             raise HTTPException(400, "SULUCLIP_LOCAL_ONLY in .env decides this.")
