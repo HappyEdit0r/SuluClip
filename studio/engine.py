@@ -720,12 +720,14 @@ def status() -> dict:
 
 def _app(what: str = "", body: dict | None = None) -> dict | None:
     """Ask the SuluClip that is open: its engine's status after it. None when none is open."""
+    from .launch import _key
     at = f"http://127.0.0.1:{config.PORT}"
+    who = {"Origin": at, "X-SuluClip-Local": _key()}
     try:
         if httpx.get(at + "/healthz", timeout=3, trust_env=False).status_code != 200:
             return None
-        r = httpx.post(f"{at}/api/engine/{what}", json=body or {}, headers={"Origin": at}, timeout=300, trust_env=False) if what else \
-            httpx.get(at + "/api/engine", timeout=30, trust_env=False)
+        r = httpx.post(f"{at}/api/engine/{what}", json=body or {}, headers=who, timeout=300, trust_env=False) if what else \
+            httpx.get(at + "/api/engine", headers=who, timeout=30, trust_env=False)
     except httpx.HTTPError:
         return None
     if r.status_code in (401, 404):

@@ -190,7 +190,17 @@ SESSION_DAYS = int(env("SULUCLIP_SESSION_DAYS", "30"))
 # Accounts are off by default: SuluClip opens straight into the dashboard, with no sign-in, which is what you want
 # on your own computer. On a server that other people can reach, set SULUCLIP_ACCOUNTS=1: everyone then signs up
 # and signs in, and each person only sees their own videos.
-ACCOUNTS = env("SULUCLIP_ACCOUNTS", "0") == "1"
+def _private() -> bool:
+    try:
+        return json.loads((DATA_DIR / "private.json").read_text(encoding="utf-8")).get("on") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+# Private access (studio/private.py, switched on in Settings): the owner and one more person sign in, nobody else can.
+PRIVATE = _private()
+ACCOUNTS = PRIVATE or env("SULUCLIP_ACCOUNTS", "0") == "1"
+SIGNUP = not PRIVATE and env("SULUCLIP_SIGNUP", "1") == "1"      # may anyone make an account by themselves?
 # Your own links along the top of the dashboard: your GitHub page (Star), a support page, and where feedback goes
 # (your Instagram, for example). Empty ones are hidden.
 REPO_URL = env("SULUCLIP_REPO_URL", "").strip()

@@ -110,6 +110,8 @@ def _startup():
     updates.start(idle=_nothing_running)   # looks for a newer SuluClip every minute, in the background
     discover.warm_up()
     engine.clear_leftover()
+    from . import private
+    private.local_key()
 
 
 @app.on_event("shutdown")
@@ -118,6 +120,16 @@ def _shutdown():
 
 
 # ================================================================ the gate: who is asking, and are they allowed
+LOCAL_PATHS = {"/api/app/quit", "/api/engine", *("/api/engine/" + x for x in ("setup", "repair", "start", "stop"))}
+
+
+def _knows_key(given: str) -> bool:
+    import hmac
+
+    from . import private
+    return hmac.compare_digest(given.encode(), private.local_key().encode())
+
+
 class Gate:
     """Runs before every request: finds the signed-in user, blocks what needs sign-in, blocks cross-site form
     posts, caps upload size and adds security headers."""
@@ -167,6 +179,8 @@ class Gate:
 
         is_open = path in PAGES or any(path.startswith(p) for p in OPEN)
         admin_area = path == "/admin" or path.startswith(("/admin/", "/api/admin/"))
+        if req.headers.get("tailscale-funnel-request"):
+            return await deny(403, "SuluClip can't be used from the open internet.")
         if config.ACCOUNTS:
             cookie = req.cookies.get(auth.COOKIE, "")
             user = auth._sess.get(auth._h(cookie)) if cookie and not admin_area else None      # remembered: no database, no thread hop
@@ -178,11 +192,21 @@ class Gate:
             # so another website cannot reach it through a made-up name that points at this machine.
             if not _own_address(req.headers.get("host", "")):
                 return await deny(403, "Open SuluClip by its own address.")
+            # Something passed this on from elsewhere (a tunnel, a proxy): without sign-in that is never let in, unless
+            # the owner wrote that address in the settings on purpose.
+            if not config.env("SULUCLIP_PUBLIC_URL") and (req.headers.get("x-forwarded-for") or req.headers.get("tailscale-user-login")):
+                return await deny(403, "Switch on Private access in Settings to use SuluClip from other devices.")
             if path == "/" or path == "/reset" or path.startswith("/auth/"):
                 return await deny(303, "", redirect="/app")
             if path.startswith("/api/auth/") and path != "/api/auth/me":
                 return await deny(404, "Not Found")
             user = auth._local or await run_in_threadpool(auth.local_user)
+        if not user and path in LOCAL_PATHS and _on_this_computer(req) and req.headers.get("x-suluclip-local"):
+            # the SuluClip icon and the SuluAI files, run by the owner on this very computer (private.local_key)
+            if await run_in_threadpool(_knows_key, req.headers["x-suluclip-local"]):
+                user = await run_in_threadpool(auth.owner)
+        if path == "/signup" and not config.SIGNUP:
+            return await deny(303, "", redirect="/login")
         if admin_area:
             # The admin area does not exist for anyone else: same "not found" whether signed out or a normal user.
             if not user or not user.is_admin:
@@ -551,7 +575,7 @@ def _nothing_running() -> bool:
 # ---------------------------------------------------------------- SuluClip as an app: an icon to open it, and closing it
 def _own_computer(request: Request):
     _admin(request)
-    if config.ACCOUNTS or not _on_this_computer(request) or Path("/.dockerenv").exists():
+    if (config.ACCOUNTS and not config.PRIVATE) or not _on_this_computer(request) or Path("/.dockerenv").exists():
         raise HTTPException(409, "This only works on the computer SuluClip runs on.")
 
 
@@ -648,13 +672,15 @@ def favicon():
 @app.get("/api/public")
 def public_config():
     from . import mailer
-    return {"google": auth.google_ready(), "mail": mailer.ready(), "verify_email": config.VERIFY_EMAIL}
+    return {"google": auth.google_ready(), "mail": mailer.ready(), "verify_email": config.VERIFY_EMAIL, "signup": config.SIGNUP}
 
 
 def _signed_in(request: Request, user, first: bool, redirect=None):
     token = auth.start_session(user.id, _ip(request), request.headers.get("user-agent", ""))
     resp = RedirectResponse(redirect, 303) if redirect else JSONResponse({"user": auth.public(user)})
-    resp.set_cookie(**auth.cookie_args(token))
+    args = auth.cookie_args(token)
+    args["secure"] = args["secure"] or request.headers.get("x-forwarded-proto") == "https"
+    resp.set_cookie(**args)
     return resp
 
 
@@ -792,7 +818,7 @@ def status(request: Request):
     from . import notices
     me_ = _me(request)
     return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updates_on": updates.ON, "update_auto": updates.auto_on(), "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
-            "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL, "support": config.SUPPORT_URL}, "ai": usage.brief(), "unread": notices.unread(),
+            "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "private": config.PRIVATE, "here": _on_this_computer(request), "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL, "support": config.SUPPORT_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
             "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS, "speech": _speech_brief(),
@@ -2570,6 +2596,57 @@ def ai_test(request: Request):
         raise HTTPException(502, ai.explain(e) or "The AI did not answer. Check the key and the model, then try again.")
 
 
+# ---------------------------------------------------------------- private access: the owner and one more person (private.py)
+def _private_page() -> dict:
+    from . import private
+    return {"on": config.PRIVATE, "people": private.people() if config.PRIVATE else [], "most": private.MOST, "tailscale": private.status()}
+
+
+@app.get("/api/private")
+def private_get(request: Request):
+    _own_computer(request)
+    return _private_page()
+
+
+@app.post("/api/private/{what}")
+def private_do(request: Request, what: str, body: dict = Body(default={})):
+    """on | off | add | password | share | unshare. Only the owner, sitting at this computer."""
+    from . import private
+    _own_computer(request)
+    me_ = _admin(request)
+    _throttle("private:" + ctx.uid(), 30, 600)
+    text = lambda k: str(body.get(k) or "")                                                   # noqa: E731
+    try:
+        if what in ("on", "off") and not _nothing_running():
+            raise ValueError("Something is still recording or being made. SuluClip has to start again for this, so wait until it's done.")
+        if what == "on":
+            private.turn_on(text("name"), text("email"), text("password"))
+            private.restart_soon()
+            return {"restarting": True}
+        if not config.PRIVATE:
+            raise ValueError("Switch on Private access first.")
+        if what == "off":
+            private.turn_off()
+            private.restart_soon()
+            return {"restarting": True}
+        if what == "add":
+            private.add(text("name"), text("email"), text("password"))
+        elif what == "password":
+            target = auth.get_user(_uid_ok(text("id")))
+            if not target or target.id == me_.id:
+                raise ValueError("Change your own password under Security.")
+            private.new_password(target.id, text("password"))
+        elif what == "share":
+            private.share()
+        elif what == "unshare":
+            private.unshare()
+        else:
+            raise HTTPException(404, "Not Found")
+    except (auth.AuthError, ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    return _private_page()
+
+
 # ---------------------------------------------------------------- SULU AI Engine: SuluClip's own AI, on this computer
 @app.get("/api/engine")
 def engine_get(request: Request):
@@ -2849,7 +2926,8 @@ def public_clip(token: str):
 def _on_this_computer(request: Request) -> bool:
     """Is the person sitting at the computer SuluClip runs on? Only then can a folder window be opened for them."""
     host = request.client.host if request.client else ""
-    return host in ("127.0.0.1", "::1", "localhost") and not config.env("SULUCLIP_TRUST_PROXY")
+    return host in ("127.0.0.1", "::1", "localhost") and not config.env("SULUCLIP_TRUST_PROXY") and not any(
+        request.headers.get(h) for h in ("x-forwarded-for", "tailscale-user-login"))
 
 
 @app.get("/api/storage")

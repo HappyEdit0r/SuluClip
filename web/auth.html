@@ -144,6 +144,7 @@ $("pwshow").addEventListener("click", () => {
   p.focus();
 });
 $("swap").innerHTML = up ? 'Already have an account? <a href="/login">Sign in</a>' : 'New to SuluClip? <a href="/signup">Create an account</a>';
+fetch("/api/public").then(r => r.json()).then(c => { if (c.signup === false) $("swap").textContent = ""; }).catch(() => {});      // accounts here are made by the owner
 $("google").href = "/auth/google/start?next=" + encodeURIComponent(dest);
 const fail = m => { $("err").textContent = m; $("err").classList.add("on"); };
 const qs = new URLSearchParams(location.search);

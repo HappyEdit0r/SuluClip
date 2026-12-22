@@ -7234,7 +7234,33 @@ const setTabs = () => [
   ...(S.status.user?.is_admin ? [["speech", "Speech models", "chat", "The languages SuluClip can hear"],
                                  ["storage", "Storage", "folder", "Where videos and clips are kept"],
                                  ...(S.status.updates_on ? [["updates", "Updates", "up", "Get new versions"]] : [])] : []),
-  ...(S.status.user?.is_admin && S.status.accounts === false ? [["app", "App", "plug", "Open SuluClip from an icon"]] : [])];
+  ...(S.status.user?.is_admin && S.status.here && (S.status.accounts === false || S.status.private) ? [["app", "App", "plug", "Open SuluClip from an icon"], ["private", "Private access", "lock", "Your phone, and one more person"]] : [])];
+// Private access (studio/private.py): an own sign-in for the owner and one more person, and the way in from their phones
+const pvField = (id, label, type, auto, ph = "") => `<label class="f">${label}<input id="${id}" type="${type}" autocomplete="${auto}" placeholder="${ph}" spellcheck="false"></label>`;
+function privateHtml(p) {
+  if (!p.on) return `<section class="set-sec"><h2>Private access</h2>
+    <p class="help">Use SuluClip from your phone, and let one more person use it too. Everyone then signs in, also on this computer, and nobody can make an account by themselves. Each of you only sees your own videos. Yours stay as they are.</p>
+    <div class="fields narrow">${pvField("pv_name", "Your name", "text", "name")}${pvField("pv_email", "Your email", "email", "username")}${pvField("pv_pass", "Choose a password", "password", "new-password", "At least 8 characters")}</div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" data-act="pvdo" data-v="on">Switch on sign-in</button></div>
+    <p class="help" style="margin-top:10px">SuluClip starts again and asks you to sign in. Write the password down: it can't be read back.</p></section>`;
+  const t = p.tailscale, other = p.people.find(x => !x.owner);
+  return `<section class="set-sec"><h2>Who can sign in</h2><p class="help">Only the people here. Each sees only their own videos.</p>
+      <dl class="kv">${p.people.map(x => `<div><dt>${esc(x.name || x.email)}</dt><dd>${esc(x.email)} <span class="pill">${x.owner ? "Owner" : "Member"}</span></dd></div>`).join("")}</dl>
+      ${other ? `<div class="fields narrow">${pvField("pv_pass2", `New password for ${esc(other.name || other.email)}`, "password", "new-password", "At least 8 characters")}</div>
+        <div class="row" style="margin-top:14px"><button class="btn" data-act="pvdo" data-v="password" data-id="${esc(other.id)}">Set new password</button></div>`
+      : `<div class="fields narrow">${pvField("pv_name", "Their name", "text", "off")}${pvField("pv_email", "Their email", "email", "off")}${pvField("pv_pass", "A password for them", "password", "new-password", "At least 8 characters")}</div>
+        <div class="row" style="margin-top:14px"><button class="btn primary" data-act="pvdo" data-v="add">Add this person</button></div>`}</section>
+    <section class="set-sec"><h2>From your phone</h2>
+      ${t.sharing ? `<p class="help">Open this on a phone or computer that is signed in to your Tailscale. It isn't on the open internet.</p>
+        <dl class="kv"><div><dt>Address</dt><dd><a class="ai-link" href="${esc(t.address)}" target="_blank" rel="noopener">${esc(t.address.replace("https://", ""))}</a></dd></div></dl>
+        <button class="btn" data-act="pvdo" data-v="unshare">Stop sharing</button>`
+      : `<p class="help">SuluClip uses Tailscale for this, a free private network of your own devices. It is never put on the open internet.</p>
+        <ol class="help" style="padding-left:18px;margin:0 0 14px"><li>Install <a class="ai-link" href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> on this computer and on the phones, and sign in on each.</li><li>Press Share with my devices.</li></ol>
+        <p class="help">${!t.installed ? "Tailscale isn't on this computer yet." : !t.signed_in ? "Tailscale is here, but not signed in." : "Tailscale is ready."}</p>
+        <button class="btn primary" data-act="pvdo" data-v="share">Share with my devices</button>`}</section>
+    <section class="set-sec"><h2>Switch off</h2><p class="help">SuluClip then opens without a sign-in again, on this computer only. Both people's videos are kept.</p>
+      <button class="btn" data-act="pvdo" data-v="off">Switch off Private access</button></section>`;
+}
 async function drawSettings() {
   const box = $("#sform"); if (!box) return;
   const tab = S.stab || setTabs()[0][0], me = S.status.user;
@@ -7254,6 +7280,7 @@ async function drawSettings() {
         <h2 style="margin-top:28px">Close SuluClip</h2><p class="help">Opened from the icon, SuluClip runs quietly in the background. Close it here.</p>
         <div class="row" style="margin-top:12px"><button class="btn" data-act="quitapp">Close SuluClip</button></div></section>`;
     }
+    if (tab === "private") body.innerHTML = privateHtml(await api("/api/private"));
     if (tab === "updates") {
       const u = await api("/api/update");
       const seen = u.checked ? (Date.now() / 1000 - u.checked < 60 ? "just now" : ago(u.checked)) : "";
@@ -9371,6 +9398,23 @@ document.addEventListener("click", async e => {
       if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       if (S.tplEdit) { tplDraftClear(); S.tplEdit = null; }
       return go(d.v, d.t || d.tab); }
+    if (a === "pvdo") {
+      if (d.v === "off" && !await ask("Switch off Private access?", "Your phone and the other person can't get in until you switch it on again. Nothing is deleted.", "Switch off", true)) return;
+      const f = {name: $("#pv_name")?.value, email: $("#pv_email")?.value, password: $(d.v === "password" ? "#pv_pass2" : "#pv_pass")?.value, id: d.id};
+      b.disabled = true;
+      try {
+        const r = await send("/api/private/" + d.v, f);
+        if (r.restarting) {
+          $("#setbody").innerHTML = `<div class="set-load">Starting again…</div>`;
+          await new Promise(ok => setTimeout(ok, 4000));
+          for (let i = 0; i < 90; i++) { try { if ((await fetch("/healthz")).ok) break; } catch {} await new Promise(ok => setTimeout(ok, 1000)); }
+          location.href = "/app"; return;
+        }
+        $("#setbody").innerHTML = privateHtml(r);
+        toast({add: "Added. Tell them their email and password.", password: "New password set.", share: "Shared with your own devices.", unshare: "No longer shared."}[d.v] || "Done.", "ok");
+      } finally { b.disabled = false; }
+      return;
+    }
     if (a === "engmode") { S.eng = await send("/api/engine", {mode: d.v}, "PUT"); engDraw(); return; }
     if (a === "engdel" && !await ask("Remove this model?", "It's downloaded again when you choose its mode and press Download.", "Remove", true)) return;
     if (a === "engdo" || a === "engdel") {
