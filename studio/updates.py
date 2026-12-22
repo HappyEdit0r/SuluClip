@@ -558,6 +558,29 @@ def _last_failure():
         pass
 
 
+_other = {"version": "", "since": 0.0}
+
+
+def _replaced() -> bool:
+    """Was a newer (or older) SuluClip installed over this one while it runs? True once that has settled for a minute."""
+    now = _version() if SETUP else ""
+    if not now or now == VERSION:
+        _other.update(version="", since=0.0)
+        return False
+    if now != _other["version"]:
+        _other.update(version=now, since=time.time())
+    return time.time() - _other["since"] >= 60
+
+
+def _start_new():
+    """End this one and start the version that is in the folder, with what it needs installed first."""
+    log = open(config.DATA_DIR / "suluclip.log", "ab")               # noqa: SIM115 - handed over
+    subprocess.Popen([sys.executable, "start.py", "--update"], cwd=config.ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     env={**os.environ, "SULUCLIP_PORT": str(config.PORT), "SULUCLIP_RESTARTING": "1", "PYTHONIOENCODING": "utf-8"},
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    os._exit(0)
+
+
 def install():
     """Update now. One at a time; waits for recordings and videos to finish before restarting."""
     if not _inst_lock.acquire(blocking=False):
@@ -605,6 +628,8 @@ def start(idle=None):
     def loop():
         while True:
             try:
+                if _replaced() and not _inst["doing"] and _idle() and _away():
+                    _start_new()
                 found = check()
                 if found and auto_on() and found["latest"] != _inst["failed"] and not _inst["doing"] and _idle() and _away() and can_install()[0]:
                     install()

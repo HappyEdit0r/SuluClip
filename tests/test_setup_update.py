@@ -89,6 +89,52 @@ check("someone is working: it waits", updates._away(), False)
 updates._worked[0] -= updates.AWAY + 1
 check("...until they have been away a while", updates._away(), True)
 
+# ---- a newer version installed over one that is still running (the old one used to go on in the background for ever)
+import http.server, threading   # noqa: E402,E401
+from studio import launch   # noqa: E402
+old = {"health": {"ok": True}, "quit": 200, "up": True, "asked": []}
+
+
+class Old(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self._answer(200 if old["up"] else 503, old["health"])
+
+    def do_POST(self):
+        old["asked"].append((self.path, self.headers.get("Origin")))
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        old["up"] = old["quit"] != 200
+        self._answer(old["quit"], {})
+
+    def _answer(self, code, d):
+        self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(d).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Old)
+threading.Thread(target=web.serve_forever, daemon=True).start()
+port, real_get = web.server_address[1], updates.httpx.get
+import httpx   # noqa: E402
+updates.httpx.get = httpx.Client(trust_env=False).get
+launch._version_here = lambda: "1.3.1"
+check("one from before versions were told is closed", (launch._close_older(port), old["up"], old["asked"]), ("", False, [("/api/app/quit", f"http://127.0.0.1:{port}")]))
+old.update(up=True, asked=[], health={"ok": True, "version": "1.3.1"})
+check("the same version is left alone", (launch._close_older(port), old["asked"]), ("", []))
+old.update(health={"ok": True, "version": "1.3.0"}, quit=409)
+check("one that is recording is not closed, and it is said", (launch._close_older(port), old["up"]), ("busy", True))
+launch._version_here = lambda: ""
+old["asked"] = []
+check("a copy without a version number closes nothing", (launch._close_older(port), old["asked"]), ("", []))
+updates.httpx.get = real_get
+updates.VERSION, updates._version = "1.3.0", lambda: "1.3.1"
+check("SuluClip sees that it was replaced, and lets it settle first", updates._replaced(), False)
+updates._other["since"] -= 61
+check("...then it is time for the new one", updates._replaced(), True)
+updates._version = lambda: "1.3.0"
+check("...and nothing happens when nothing changed", updates._replaced(), False)
+updates.VERSION = "1.9.3"
+
 # ---- the download
 class S:
     def __init__(self, data):

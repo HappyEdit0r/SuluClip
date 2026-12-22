@@ -3558,7 +3558,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   const done = S.status.updated;
   let doneSeen = "";
   try { doneSeen = localStorage.getItem("suluclip_updated_seen") || ""; } catch {}
-  const upBar = done && done.version !== doneSeen ? `<div class="vb ok" role="status">${ic("check")}<span><b>SuluClip is updated.</b> ${S.status.zernio ? "New: post your clips to every platform with Zernio." : `You have the latest version (${esc(done.version)}).`}${!done.mine ? "" : done.mine.kept ? " Your own changes are still in place." : ` Your own changes didn't fit the new version, so it runs without them. They are saved in <code style="overflow-wrap:anywhere">${esc(done.mine.folder)}</code>`}</span><button class="btn sm" data-act="updnew">See what's new</button><button class="btn sm primary" data-act="updseen">Got it</button></div>`
+  const upBar = done && done.version !== doneSeen ? `<div class="vb ok" role="status">${ic("check")}<span><b>SuluClip is updated.</b> ${`You now have version ${esc(done.version)}.`}${!done.mine ? "" : done.mine.kept ? " Your own changes are still in place." : ` Your own changes didn't fit the new version, so it runs without them. They are saved in <code style="overflow-wrap:anywhere">${esc(done.mine.folder)}</code>`}</span><button class="btn sm" data-act="updnew">See what's new</button><button class="btn sm primary" data-act="updseen">Got it</button></div>`
     : up && !upd?.doing && up.latest !== upSeen ? `<div class="vb" role="status">${ic("up")}<span>${up.restart ? "<b>The new version is downloaded.</b> Close SuluClip and start it again to use it." : `A new version of SuluClip is out${up.behind ? `: <b>${up.behind} update${up.behind === 1 ? "" : "s"}</b> since yours` : ""}.`}</span>
     ${upd?.can ? `<button class="btn sm primary" data-act="updnow">Update now</button><button class="btn sm" data-act="updhow">What's new</button>` : `<button class="btn sm primary" data-act="updhow">${up.restart ? "What's new" : "How to update"}</button>`}<button class="btn sm ghost" data-act="updlater" aria-label="Hide until the next version">Later</button></div>` : "";
   const toolBar = S.status.no_ffmpeg ? `<div class="vb" role="alert">${ic("warn")}<span><b>SuluClip can't make clips yet: ffmpeg isn't installed on this computer.</b> Open a terminal, run <code>winget install Gyan.FFmpeg</code> (Mac: <code>brew install ffmpeg</code>, Linux: <code>sudo apt install ffmpeg</code>), then close SuluClip and start it again.</span></div>` : "";
@@ -3704,7 +3704,7 @@ document.addEventListener("keydown", e => {      // the suggestion rows are not 
 /* ---------------------------------------------------------------- What's new
    The updates of this release: a card above the Home heading, the Updates page with all of them, and a pop-up shown
    once per release. Plain and formal. */
-const WN_VER = "2026-12-22d";                 // the same string as config.RELEASE on the server
+const WN_VER = "2026-12-22e";                 // the same string as config.RELEASE on the server
 const WN_TITLE = "New in SuluClip";
 // post: only shown to people who can post from SuluClip yet
 const WN = [
@@ -3833,7 +3833,8 @@ function whatsNewOnce(force, after) {   // the pop-up, once per release; `after`
 }
 // a page opened before an update: say a new version is out, once, and reload onto it
 function checkRelease() {
-  const r = S.status?.release; if (!r || r === WN_VER || S.relTold === r) return;
+  const r = S.status?.release; if (!r || r <= WN_VER ||     /* only for a newer one: refreshing can't help an older server */
+      S.relTold === r) return;
   S.relTold = r;
   const d = $("#formdlg"); if (d.open) return;
   d.innerHTML = `<form method="dialog" class="dlg wn-dlg wn-new"><div class="wn-hero"><span class="wn-k">${ic("bulb")}Update ready</span><h2>A new version of SuluClip is out</h2>

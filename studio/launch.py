@@ -30,6 +30,39 @@ def _running(port: int) -> bool:
         return False
 
 
+def _version_here() -> str:
+    """The version that is in the folder now (from the setup file), or "" for a copy that has no number."""
+    try:
+        return (config.ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _close_older(port: int) -> str:
+    """Installing over a SuluClip that is still running changes its files, not the program in memory: that one goes on in
+    the background, for days if nobody closes it, and answers the new pages the old way. So opening SuluClip closes it, and
+    the new one is started in its place. "" when that's done or wasn't needed, "busy" while it records or makes clips."""
+    here = _version_here()
+    if not here:
+        return ""
+    try:
+        running = httpx.get(_address(port) + "/healthz", timeout=5).json().get("version", "")     # before 1.3.1 it didn't say
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return ""
+    if running == here:
+        return ""
+    try:
+        r = httpx.post(_address(port) + "/api/app/quit", json={}, headers={"Origin": _address(port)}, timeout=10)
+    except httpx.HTTPError:
+        return ""
+    if r.status_code != 200:
+        return "busy" if r.status_code == 409 else ""       # (something else: not ours to close, on a site with accounts)
+    until = time.time() + 30
+    while _running(port) and time.time() < until:
+        time.sleep(0.5)
+    return ""
+
+
 def _python() -> str:
     """python.exe rather than pythonw.exe: the server writes messages, and pythonw has nowhere to put them."""
     p = Path(sys.executable)
@@ -71,6 +104,9 @@ def _say(text: str):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     port = int(argv[argv.index("--port") + 1]) if "--port" in argv else config.PORT
+    if _running(port) and _close_older(port) == "busy":
+        _say("The new version is installed, but the old one is still recording or making clips.\n\nWhen it's done, "
+             "open SuluClip again from its icon: the new version starts then.")
     if not _running(port):
         _start(port)
         until = time.time() + 120

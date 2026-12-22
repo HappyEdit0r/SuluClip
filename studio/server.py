@@ -610,7 +610,7 @@ def healthz(request: Request):
     # the job files in another process can't tell: it reads every live recording as already paused.
     if request.client and request.client.host in ("127.0.0.1", "::1") and not request.headers.get("x-forwarded-for"):
         busy = [j for j in jobs.all_jobs() if j["status"] in ("queued", "running")]
-        return {"ok": True, "live": len(live.active()), "videos": len(busy),
+        return {"ok": True, "version": updates.VERSION, "live": len(live.active()), "videos": len(busy),
                 "clips_waiting": sum(1 for j in jobs.all_jobs() for k in j.get("clips", []) if k.get("status") in ("queued", "rendering"))}
     return {"ok": True}
 

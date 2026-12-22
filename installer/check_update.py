@@ -71,8 +71,9 @@ def wait(expected):
         except OSError:
             now = "not answering"
         else:
-            now = f"version {st['version']}, live updates {'on' if st['auto'] else 'off'}, {st['doing'] or 'waiting'} {st['error']}"
-            if st["version"] == expected:
+            g = st.get                       # (an old version doesn't say all of this)
+            now = f"version {g('version')}, live updates {'on' if g('auto') else 'off'}, {g('doing') or 'waiting'} {g('error') or ''}"
+            if g("version") == expected:
                 print(now, flush=True)
                 return
         if now != seen:
