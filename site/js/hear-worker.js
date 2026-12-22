@@ -1,6 +1,7 @@
 // Speech to text on this device: OpenAI's Whisper (MIT), run by Transformers.js. In a worker, so the page stays alive.
 import {pipeline, env} from "../vendor/speech/transformers.js";
 env.allowLocalModels = false;
+env.useWasmCache = false;          // it would start the engine from a blob: address, which this site forbids; the browser caches the file anyway
 env.backends.onnx.wasm.wasmPaths = {mjs: "/vendor/speech/ort-wasm-simd-threaded.mjs", wasm: "/vendor/speech/ort-wasm-simd-threaded.wasm"};
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(6, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)) : 1;
 env.backends.onnx.wasm.proxy = false;
