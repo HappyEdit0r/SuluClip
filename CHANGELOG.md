@@ -3,6 +3,8 @@
 ## Web version
 
 - SuluClip in the browser: choose a video, get captioned vertical clips, with nothing to install. The video stays on the device. It lives in `site/` and is published with Vercel.
+- Captions without a key: the speech is written down on the visitor's own device (a download of about 80 MB, the first time only). Good in English; Hindi, Urdu and Punjabi come out much better with Gemini.
+- Fixed: writing captions could wait for ever. Every request to Gemini now has a time limit, other models are tried when one is busy or used up, and when nothing helps the page says why and what to do.
 
 ## 1.1.0
 

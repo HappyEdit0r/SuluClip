@@ -232,6 +232,9 @@ uploaded, and with their own Gemini key only its sound goes to Google. It has no
 posting: those need the Windows app or a server. Vercel publishes it from this repository with **Root Directory** set to `site`
 and no build command; every push to `main` updates it.
 
+Captions are written by Gemini when the visitor adds a key, or on their own device without one. The device way is good in English;
+for Hindi, Urdu and Punjabi use Gemini.
+
 ## Deploy
 
 [DEPLOY.md](../DEPLOY.md) walks through a single server with Docker: the app, PostgreSQL, and Caddy for HTTPS.
