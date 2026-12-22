@@ -6,6 +6,13 @@
 - Captions without a key: the speech is written down on the visitor's own device (a download of about 80 MB, the first time only). Good in English; Hindi, Urdu and Punjabi come out much better with Gemini.
 - Fixed: writing captions could wait for ever. Every request to Gemini now has a time limit, other models are tried when one is busy or used up, and when nothing helps the page says why and what to do.
 
+## 1.3.0
+
+- Live updates: new versions install by themselves while nothing is recording or being made and nobody is using SuluClip. On by default when SuluClip was installed with the setup file.
+- Updates has its own button in the menu on the left, showing On, Off or New version, and one under More. The switch is at the top of the page, with Check now next to it.
+- Updates are found even though the GitHub repository is private: SuluClip gets them from its own update page.
+- A copy from the ZIP says it can't update itself, and gives you the setup file that can.
+
 ## 1.2.0
 
 - SuluClip understands Punjabi, Hindi and Urdu. A speech model for each writes down what is said on your own computer, so the best moments are found from the real words instead of from English guesses.

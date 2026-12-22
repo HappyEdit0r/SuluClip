@@ -875,6 +875,10 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 .gta-sk .dz-sk{height:64px;margin-bottom:6px}
 @media (max-width:640px){.gta-th{width:84px}.gta-row{flex-wrap:wrap}.gta-row .btn{width:100%;justify-content:center}}
 .upd-card svg{width:14px;height:14px;flex:none;color:var(--dim)}
+.upd-live{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 18px;margin:12px 0 16px;border:1px solid var(--line);border-radius:var(--r)}
+.upd-live b{font-size:15px;color:var(--brand-ink)}.upd-live p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:var(--dim);max-width:520px}.upd-live .oc-sw{flex:none;font-weight:600}
+.upd-notes{margin:0;padding-left:18px;font-size:13.5px;line-height:1.6;color:var(--text)}
+.nav-item .upd-st{margin-left:auto;background:rgba(74,190,140,.18);color:#7FD9B3}.nav-item .upd-st.off{background:rgba(255,255,255,.08);color:inherit;opacity:.75}.nav-item .upd-st.new{background:var(--brand);color:#fff}
 .upd-page{max-width:860px}
 .upd-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:8px}
 .upd-head .k{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--brand-deep)}
@@ -3367,7 +3371,7 @@ function openAcct() {
   const u = S.status.user;
   const on = S.status.accounts !== false;
   p.innerHTML = `${on ? `<div class="who2"><b>${esc(u.name)}</b><span>${esc(u.email)}</span></div>` : ""}
-    <button data-act="go" data-v="usage">${ic("bulb")}AI</button><button data-act="tour">${ic("play")}Take the tour</button>${S.status.links?.support ? `<a class="pop-a" href="${esc(S.status.links.support)}" target="_blank" rel="noopener">${ic("heart")}Support SuluClip</a>` : ""}${S.status.links?.follow ? `<button data-act="feedback">${ic("bulb")}Send feedback</button>` : ""}
+    <button data-act="go" data-v="usage">${ic("bulb")}AI</button><button data-act="tour">${ic("play")}Take the tour</button>${S.status.updates_on && u.is_admin ? `<button data-act="go" data-v="settings" data-tab="updates">${ic("up")}Updates</button>` : ""}<button data-act="whatsnew">${ic("heart")}What's new</button>${S.status.links?.support ? `<a class="pop-a" href="${esc(S.status.links.support)}" target="_blank" rel="noopener">${ic("heart")}Support SuluClip</a>` : ""}${S.status.links?.follow ? `<button data-act="feedback">${ic("bulb")}Send feedback</button>` : ""}
     ${on ? `<button class="danger" data-act="logout">${ic("signout")}Sign out</button>` : ""}`;
   openPop(p, $("[data-act=acctmenu]"));
 }
@@ -3456,8 +3460,8 @@ function updateHow() {
   d.innerHTML = `<form method="dialog" class="dlg upd"><h2>${up.restart ? "The new version is ready" : "A new version of SuluClip is out"}</h2>
     <p class="help">${up.restart ? "The new files are already in the SuluClip folder. <b>Close SuluClip and start it again</b> to use them." : `You're on <b>${esc(up.current)}</b>. ${up.behind ? `${up.behind} update${up.behind === 1 ? " has" : "s have"} been added since.` : "Newer changes have been added since."}`} Your settings, keys and clips stay as they are.</p>
     ${up.notes.length ? `<ul>${up.notes.map(n => `<li>${esc(n.title)} <small>${esc(n.date)}</small></li>`).join("")}</ul>` : ""}
-    ${up.restart ? "" : cmd("Ask your AI coding assistant (Claude, Cursor, Copilot...)", ai) + cmd("Or run it yourself, in the SuluClip folder", "git pull && pip install -r requirements.txt")}
-    <p class="sub">${up.restart ? "" : "Then stop SuluClip and start it again. With Docker, run <code>git pull && docker compose up -d --build</code> instead. "}<a class="lnk" href="${esc(up.url)}" target="_blank" rel="noopener">See every change on GitHub</a></p>
+    ${up.restart || S.status.updater?.setup ? "" : cmd("Ask your AI coding assistant (Claude, Cursor, Copilot...)", ai) + cmd("Or run it yourself, in the SuluClip folder", "git pull && pip install -r requirements.txt")}
+    <p class="sub"${S.status.updater?.setup ? " hidden" : ""}>${up.restart ? "" : "Then stop SuluClip and start it again. With Docker, run <code>git pull && docker compose up -d --build</code> instead. "}<a class="lnk" href="${esc(up.url)}" target="_blank" rel="noopener">See every change on GitHub</a></p>
     <div class="dlg-foot"><button class="btn" value="later">Remind me next version</button>${S.status.updater?.can ? `<button class="btn" value="ok">Close</button><button class="btn primary" type="button" data-act="updnow" autofocus>Update now</button>` : `<button class="btn primary" value="ok" autofocus>Got it</button>`}</div></form>`;
   d.onclose = () => { if (d.returnValue === "later") { try { localStorage.setItem("suluclip_update_seen", up.latest); } catch {} drawShell(); } };
   d.returnValue = "ok"; d.showModal();
@@ -3501,7 +3505,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
     (S.status.user?.role === "admin" && S.status.accounts !== false ? `<h4><span>Owner</span></h4><a class="nav-item" href="/admin" title="Admin dashboard" style="text-decoration:none">${ic("shield")}<span class="label">Admin dashboard</span></a>` : ""));
   const st = S.status;
   const k = S.status.ai;
-  put($("#foot"), (st.user ? nav("styles", ic("sliders"), "Styles") + nav("settings", ic("cog"), "Settings") : "") + (k ? `<button class="ai-card ${S.view === "usage" ? "on" : ""}" data-act="go" data-v="usage" title="${k.ready ? `AI: ${esc(k.provider || "ready")}, ${k.today_calls || 0} calls today` : "The AI is not set up"}">
+  put($("#foot"), (st.user ? nav("styles", ic("sliders"), "Styles") + nav("settings", ic("cog"), "Settings") + (st.updates_on && st.user.is_admin ? `<button class="nav-item" data-act="go" data-v="settings" data-tab="updates" title="Updates">${ic("up")}<span class="label">Updates</span><span class="sb-tag upd-st${st.update ? " new" : st.update_auto ? "" : " off"}">${st.update ? "New version" : st.update_auto ? "On" : "Off"}</span></button>` : "") : "") + (k ? `<button class="ai-card ${S.view === "usage" ? "on" : ""}" data-act="go" data-v="usage" title="${k.ready ? `AI: ${esc(k.provider || "ready")}, ${k.today_calls || 0} calls today` : "The AI is not set up"}">
       <span class="ai-ic">${ic("bulb")}</span><span class="ai-tx"><small>AI</small><b>${k.ready ? esc(k.provider || "Ready") : "Not set up"}</b></span>${k.ready ? `<span class="ai-n">${(k.today_calls || 0).toLocaleString()} today</span>` : ""}</button>` : "") +
     (S.status.user ? `<div class="me"><button class="me-btn" data-act="acctmenu" aria-haspopup="menu" aria-expanded="false">${meAvatar(S.status.user)}
       <span class="who">${S.status.accounts === false ? `<b>More</b><span>AI, tour, updates</span>` : `<b>${esc(S.status.user.name)}</b><span>${esc(S.status.user.email)}</span>`}</span></button>
@@ -3700,14 +3704,14 @@ document.addEventListener("keydown", e => {      // the suggestion rows are not 
 /* ---------------------------------------------------------------- What's new
    The updates of this release: a card above the Home heading, the Updates page with all of them, and a pop-up shown
    once per release. Plain and formal. */
-const WN_VER = "2026-12-22c";                 // the same string as config.RELEASE on the server
+const WN_VER = "2026-12-22d";                 // the same string as config.RELEASE on the server
 const WN_TITLE = "New in SuluClip";
 // post: only shown to people who can post from SuluClip yet
 const WN = [
   {ic: "chat", art: "pa", t: "SuluClip understands Punjabi, Hindi and Urdu", tag: "New", d: "It writes down what is said on your own computer, finds out the language by itself, and shows each word right when it is said."},
   {ic: "bulb", t: "Only the best clips", tag: "New", d: "With How many clips and Lowest score on Auto, weak moments are left out instead of filling up the list."},
   {ic: "chat", t: "Punjabi captions", tag: "New", d: "In Gurmukhi or in Roman letters: pick it as the caption language."},
-  {ic: "up", art: "upd", t: "Update in one click", tag: "New", d: "Installed with the setup file? New versions show up here, and Update now installs them. Your videos, clips and keys stay."},
+  {ic: "up", art: "upd", t: "Live updates", tag: "New", d: "New versions install by themselves while you're away. Switch it on or off under Updates, in the menu on the left. Your videos, clips and keys stay."},
   {ic: "send", art: "zernio", t: "Post everywhere with Zernio", tag: "New", d: "One Zernio key posts your clips to YouTube, TikTok, Instagram, X, LinkedIn, Threads and more. Optional: your own apps still work."},
   {ic: "sliders", art: "auto", t: "Choose how many clips, how long, how good", tag: "New", d: "Set the number of clips, their length and the lowest score, or leave each on Auto."},
   {ic: "user", art: "cam", t: "Follow the speaker", tag: "New", d: "A layout that keeps the person talking in the middle of the clip. The facecam in gameplay clips now sits on the left, clear of the apps' buttons."},
@@ -7171,12 +7175,17 @@ async function drawSettings() {
     }
     if (tab === "updates") {
       const u = await api("/api/update");
-      body.innerHTML = `<section class="set-sec"><h2>Updates</h2><p class="help">SuluClip looks for a new version on GitHub by itself. Updating keeps your settings, keys, videos and clips.</p>
-        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "unknown")}</dd></div><div><dt>Newer version</dt><dd>${u.found ? `<span class="pill warn">Available</span>` : u.reached === false ? `<span class="pill">Couldn't check</span>` : `<span class="pill ok">${ic("check")}You're up to date</span>`}</dd></div></dl>
-        ${u.reached === false ? `<p class="help" style="margin-top:8px">GitHub didn't show a SuluClip version. Check your internet connection. If the SuluClip repository is private, updates can't be found: download them from its Releases page.</p>` : ""}
-        ${u.found && u.can ? `<div class="row" style="margin:14px 0"><button class="btn primary" data-act="updnow">Update now</button></div>` : ""}
-        <label class="sw" style="margin-top:16px"><input type="checkbox" id="upd_auto" ${u.auto ? "checked" : ""} ${u.can || u.auto ? "" : "disabled"}>Update automatically</label>
-        <p class="help" style="margin-top:8px">${u.can ? "When it's on, a new version is installed by itself while nothing is recording or being made, and SuluClip restarts. Off by default." : esc(u.why)}</p>${u.can && u.mine ? `<p class="help" style="margin-top:8px">You changed some of SuluClip's own files. Updates still work: your changes are saved first, then put back. If they don't fit the new version, SuluClip runs without them and tells you where they are.</p>` : ""}</section>`;
+      const seen = u.checked ? (Date.now() / 1000 - u.checked < 60 ? "just now" : ago(u.checked)) : "";
+      body.innerHTML = `<section class="set-sec"><h2>Updates</h2>
+        <div class="upd-live"><div><b>Live updates</b><p>${u.can ? "New versions install by themselves. SuluClip waits until nothing is recording or being made and you're not using it, then restarts." : esc(u.why)}</p></div>
+          <label class="oc-sw"><span>${u.auto && u.can ? "On" : "Off"}</span><input type="checkbox" id="upd_auto" aria-label="Live updates" ${u.auto && u.can ? "checked" : ""} ${u.can ? "" : "disabled"}><i></i></label></div>
+        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "Installed without the setup file")}</dd></div>
+          <div><dt>Newest version</dt><dd>${u.found ? `${esc(u.found.latest)} <span class="pill warn">Ready to install</span>` : !u.checked ? `<span class="pill">Not checked yet</span>` : u.reached === false ? `<span class="pill">Couldn't check</span>` : `<span class="pill ok">${ic("check")}You have it</span>`}</dd></div>
+          ${seen ? `<div><dt>Last checked</dt><dd>${esc(seen)}</dd></div>` : ""}</dl>
+        ${u.checked && u.reached === false ? `<p class="help" style="margin-top:8px">SuluClip couldn't reach its update page. Check your internet connection, then press Check now.</p>` : ""}
+        ${u.found?.notes?.length ? `<h3 style="margin:18px 0 6px;font-size:14px">New in ${esc(u.found.latest)}</h3><ul class="upd-notes">${u.found.notes.map(n => `<li>${esc(n.title)}</li>`).join("")}</ul>` : ""}
+        <div class="row" style="margin:16px 0 0">${u.found && u.can ? `<button class="btn primary" data-act="updnow">Update now</button>` : ""}${!u.can && u.get ? `<a class="btn primary" href="${esc(u.get)}">Download the setup file</a>` : ""}<button class="btn" data-act="updcheck">Check now</button><button class="btn ghost" data-act="whatsnew">What's new</button></div>
+        <p class="help" style="margin-top:12px">Your settings, keys, videos and clips stay as they are.</p>${u.can && u.mine ? `<p class="help" style="margin-top:8px">You changed some of SuluClip's own files. Updates still work: your changes are saved first, then put back. If they don't fit the new version, SuluClip runs without them and tells you where they are.</p>` : ""}</section>`;
     }
     if (tab === "speech") {
       const r = await api("/api/speech");
@@ -9144,9 +9153,16 @@ function render() {
   if (D.jid) drawClipDlg(false);
   if (S.view === "studio") drawStudio(false);
 }
+// an update by itself waits while someone is working: the mouse or keyboard just used, or something not saved yet
+let lastTouch = Date.now();
+["pointerdown", "pointermove", "keydown", "wheel"].forEach(n => addEventListener(n, () => { lastTouch = Date.now(); }, {passive: true, capture: true}));
+function working() {
+  if (Date.now() - lastTouch < 60000 && !document.hidden) return true;
+  try { return stuIsDirty() || !!S.tplEdit?.dirty || !!$("#savebar")?.classList.contains("on") || !!$("dialog[open] textarea, dialog[open] input:not([type=hidden]):not([type=checkbox])") || Object.values(DRAFTS).some(x => x.files.length || x.links.length); } catch { return false; }
+}
 async function tick() {
   try {
-    const got = await api("/api/sync?v=" + encodeURIComponent(S.syncV || ""));
+    const got = await api("/api/sync?v=" + encodeURIComponent(S.syncV || "") + (working() ? "&w=1" : ""));
     const fresh = !!got.jobs, stale = Date.now() - (S.ovAt || 0) > 20000;
     S.syncV = got.v;
     if (!fresh) {                                   // nothing of ours changed on the server
@@ -9236,7 +9252,8 @@ document.addEventListener("change", async e => {
   if (t.id === "upd_auto") {
     try {
       const st = await send("/api/update/auto", {on: t.checked}, "PUT");
-      toast(t.checked ? "SuluClip will update by itself." : "Automatic updates are off.", "ok");
+      S.status.update_auto = st.auto; drawShell(); drawSettings();
+      toast(t.checked ? "Live updates are on." : "Live updates are off.", "ok");
       if (t.checked && (await api("/api/update")).found && st.can) updWatch();      // one is waiting: it starts now
     }
     catch (err) { t.checked = !t.checked; toast(err.message, "bad"); }
@@ -9659,6 +9676,15 @@ document.addEventListener("click", async e => {
       return;
     }
     if (a === "updhow") return updateHow();
+    if (a === "updcheck") {
+      b.disabled = true; b.textContent = "Checking";
+      try {
+        const u = await send("/api/update/check", {});
+        S.status = await api("/api/status"); drawShell();
+        toast(u.found ? `Version ${u.found.latest} is ready to install.` : u.reached === false ? "SuluClip couldn't reach its update page. Check your internet connection." : "You have the newest version.", u.reached === false ? "bad" : "ok");
+      } finally { drawSettings(); }
+      return;
+    }
     if (a === "updnow") {
       if ($("#formdlg").open) $("#formdlg").close();
       b.disabled = true;

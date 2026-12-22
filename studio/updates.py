@@ -7,15 +7,19 @@ changes does it ask GitHub's API what was added, to show the list. Nothing about
 sent. The owner sees a notice in the dashboard within a minute or two, with no restart.
 
 Installed with SuluClip-Setup.exe (Windows) there is no .git: the file VERSION says which version this is, and the
-newest one is the latest on the repository's Releases page, looked at every half hour. Update now downloads its
-SuluClip-Setup.exe, checks it against the SHA-256 fingerprint GitHub gives for it, and hands over to
+newest one is asked for every five minutes, in two places: SuluClip's own update page (FEED, put on the website by the
+Release workflow, so it works while the repository is private) and the repository's Releases page. Update now downloads
+that SuluClip-Setup.exe, checks it against the SHA-256 fingerprint given for it, and hands over to
 studio/apply_update.py, which installs it and puts the old version back if the new one can't start.
+
+    SULUCLIP_UPDATE_FEED     the update page to use instead ("0": only the repository)
 
     SULUCLIP_UPDATE_REPO     where to look, as name/repository (it has to be public, or nothing is found)
     SULUCLIP_UPDATE_BRANCH   which branch (default: main)
     SULUCLIP_UPDATE_CHECK=0  never look
 
-The owner can also update from the dashboard (**Update now**), or switch on **Update automatically** (off by default).
+The owner can also update from the dashboard (**Update now**), or have it **Update automatically**: on by default when
+installed with the setup file, off by default otherwise. That waits until nobody is working in SuluClip.
 Updating fetches the new version, then the requirements if they changed, then SuluClip starts itself again. It only
 happens while nothing is recording or making clips, and if the new version can't start, the old one is put back.
 
@@ -45,7 +49,13 @@ ON = config.env("SULUCLIP_UPDATE_CHECK", "1") != "0" and bool(re.fullmatch(r"[\w
 EVERY = 60
 API = (config.env("SULUCLIP_UPDATE_API") or "https://api.github.com").rstrip("/")
 SETUP_NAME = "SuluClip-Setup.exe"
-SETUP_EVERY = 1800            # GitHub allows 60 of these questions an hour from one address
+SETUP_EVERY = 300             # GitHub allows 60 of these questions an hour from one address
+_HOME = "kanwarjotsahota01-a11y/SuluClip"
+# latest.json (the same shape as GitHub's answer about a release) and the setup file, on SuluClip's website. The address is
+# not linked anywhere. Not used by a copy that was pointed at another repository.
+FEED = (config.env("SULUCLIP_UPDATE_FEED") or ("https://suluclip.vercel.app/updates/516309bc2babbd5cf44d1295"
+        if REPO.lower() == _HOME.lower() and API == "https://api.github.com" else "")).rstrip("/")
+FEED = "" if FEED == "0" else FEED
 UA = {"User-Agent": "SuluClip-update-check"}
 _state = {"checked": 0.0, "result": None, "seen": "", "notes": None, "reached": None, "asset": None}
 _lock = threading.Lock()
@@ -105,22 +115,41 @@ def _from_setup() -> bool:
 SETUP = _from_setup()
 
 
+def _newest_release():
+    """(what is said about the newest version, its number), from the update page and the Releases page, whichever has the
+    newer one. (None, ()) when neither has any; raises when neither could be asked."""
+    best, number, answered, failed = None, (), False, None
+    for url in ([FEED + "/latest.json"] if FEED else []) + [f"{API}/repos/{REPO}/releases/latest"]:
+        try:
+            r = httpx.get(url, timeout=20, follow_redirects=True, headers={"Accept": "application/vnd.github+json", **UA})
+            if r.status_code == 404:         # a private repository, or none published yet
+                continue
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            d = r.json()
+            m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(d.get("tag_name") or ""))
+        except Exception as e:  # noqa: BLE001 - that one is having a moment: the other may still know
+            failed = e
+            continue
+        answered = True
+        if m and tuple(map(int, m.groups())) > number:
+            best, number = d, tuple(map(int, m.groups()))
+    _state["reached"] = answered
+    if failed and not answered:
+        raise failed
+    return best, number
+
+
 def _check_release():
-    """The newest version on the Releases page, when it is newer than this one."""
-    r = httpx.get(f"{API}/repos/{REPO}/releases/latest", timeout=20, follow_redirects=True,
-                  headers={"Accept": "application/vnd.github+json", **UA})
-    _state["reached"] = r.status_code == 200
-    if r.status_code != 200:                 # a private repository, none published yet, or GitHub is having a moment
-        return None if r.status_code == 404 else _state["result"]
-    d = r.json()
-    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(d.get("tag_name") or ""))
-    if not m or tuple(map(int, m.groups())) <= tuple(map(int, VERSION.split("."))):
+    """The newest version there is, when it is newer than this one."""
+    d, number = _newest_release()
+    if not number or number <= tuple(map(int, VERSION.split("."))):
         return None
     a = next((x for x in d.get("assets") or [] if x.get("name") == SETUP_NAME), None) or {}
     sha = re.fullmatch(r"sha256:([0-9a-f]{64})", str(a.get("digest") or ""))
     _state["asset"] = {"url": str(a.get("browser_download_url") or ""), "sha": sha.group(1)} if sha else None
     lines = [re.sub(r"^[-*]\s+|\*\*", "", x.strip()) for x in str(d.get("body") or "").splitlines() if re.match(r"\s*[-*]\s", x)]
-    return {"current": VERSION, "latest": ".".join(m.groups()), "behind": None, "restart": False,
+    return {"current": VERSION, "latest": ".".join(map(str, number)), "behind": None, "restart": False,
             "notes": [{"sha": "", "title": x[:140], "date": str(d.get("published_at") or "")[:10]} for x in lines[:20]],
             "url": f"https://github.com/{REPO}/releases/latest"}
 
@@ -216,10 +245,24 @@ def _settings_file():
 
 
 def auto_on() -> bool:
+    """What was chosen; until something is, on for a copy from the setup file and off for the others."""
     try:
         return bool(json.loads(_settings_file().read_text(encoding="utf-8")).get("auto"))
     except (OSError, ValueError, AttributeError):
-        return False
+        return SETUP
+
+
+_worked = [0.0]           # when a page last said someone is working in it
+AWAY = 180                # seconds without that before SuluClip updates by itself
+
+
+def someone_working():
+    """From the open pages: the mouse or keyboard was just used, or something isn't saved yet."""
+    _worked[0] = time.time()
+
+
+def _away() -> bool:
+    return time.time() - _worked[0] > AWAY
 
 
 def set_auto(on: bool):
@@ -281,6 +324,11 @@ def _git(*args, timeout=300) -> str:
     return r.stdout.strip()
 
 
+def _setup_link() -> str:
+    """Where a Windows copy that can't update itself (from the ZIP) gets the setup file, or ""."""
+    return f"{FEED}/{SETUP_NAME}" if FEED and os.name == "nt" and not SETUP and not RUNNING else ""
+
+
 def can_install():
     """(can this copy update itself, and if not, why in plain words)."""
     if not ON:
@@ -292,7 +340,8 @@ def can_install():
     if Path("/.dockerenv").exists():
         return False, "This copy runs in Docker. Update it with: git pull && docker compose up -d --build"
     if not current() or not shutil.which("git"):
-        return False, "This copy wasn't installed with git, so it can't update itself. Download the new version from GitHub."
+        return False, ("This copy can't update itself. Install SuluClip with the setup file once: from then on it updates by itself."
+                       if _setup_link() else "This copy wasn't installed with git, so it can't update itself. Download the new version from GitHub.")
     try:
         if _git("rev-parse", "--abbrev-ref", "HEAD", timeout=30) != BRANCH:
             return False, f"This folder is on another branch than {BRANCH}, so it is left alone."
@@ -309,7 +358,7 @@ def state() -> dict:
     return {"can": ok, "why": why, "auto": auto_on(), "doing": _inst["doing"], "error": _inst["error"],
             "percent": next((n for start, n in STEPS if _inst["doing"].startswith(start)), 0),
             "version": (RUNNING or VERSION)[:7], "mine": ok and not SETUP and _changed_by_hand(),
-            "reached": _state["reached"], "setup": SETUP}
+            "reached": _state["reached"], "setup": SETUP, "checked": _state["checked"], "get": _setup_link()}
 
 
 def _changed_by_hand() -> bool:
@@ -460,9 +509,9 @@ def _restart():
 
 
 def _fetch_setup(asset: dict, to: Path):
-    """The new setup file, downloaded and checked: anything but the exact file GitHub has the fingerprint of is refused."""
-    if not (asset["url"].startswith("https://github.com/") or API != "https://api.github.com"):
-        raise RuntimeError("The download isn't on GitHub.")
+    """The new setup file, downloaded and checked: anything but the exact file the fingerprint was given for is refused."""
+    if not (asset["url"].startswith("https://github.com/") or (FEED and asset["url"].startswith(FEED + "/")) or API != "https://api.github.com"):
+        raise RuntimeError("The download isn't where SuluClip's updates are.")
     to.parent.mkdir(parents=True, exist_ok=True)
     sha, got = hashlib.sha256(), 0
     with httpx.stream("GET", asset["url"], timeout=60, follow_redirects=True, headers=UA) as r, to.open("wb") as f:
@@ -475,7 +524,7 @@ def _fetch_setup(asset: dict, to: Path):
             f.write(part)
     if sha.hexdigest() != asset["sha"]:
         to.unlink(missing_ok=True)
-        raise RuntimeError("The download wasn't the file GitHub describes, so it was thrown away.")
+        raise RuntimeError("The download wasn't the file it should be, so it was thrown away.")
 
 
 def _install_setup():
@@ -557,7 +606,7 @@ def start(idle=None):
         while True:
             try:
                 found = check()
-                if found and auto_on() and found["latest"] != _inst["failed"] and not _inst["doing"] and _idle() and can_install()[0]:
+                if found and auto_on() and found["latest"] != _inst["failed"] and not _inst["doing"] and _idle() and _away() and can_install()[0]:
                     install()
             except Exception:  # noqa: BLE001
                 pass

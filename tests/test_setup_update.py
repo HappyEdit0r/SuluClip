@@ -46,6 +46,49 @@ answer["r"] = R(200, nodigest)
 updates.check(force=True)
 check("a setup file without a fingerprint is not installed", updates.can_install()[0], False)
 
+# ---- SuluClip's own update page, for while the repository is private
+check("a copy pointed at another repository doesn't look at SuluClip's own page", updates.FEED, "")
+updates.FEED, asked = "https://updates.example/abc", []
+pages = {"updates.example": R(200, json.loads(json.dumps(rel).replace("https://github.com/example/suluclip/releases/download/v1.10.0", updates.FEED))), "api.github.com": R(404)}
+
+
+def ask(url, **k):
+    asked.append(url)
+    got = pages[url.split("/")[2]]
+    if isinstance(got, Exception):
+        raise got
+    return got
+
+
+updates.httpx.get = ask
+got = updates.check(force=True)
+check("with a private repository the new version is still found", (got["latest"], updates.state()["reached"], updates.can_install()[0]), ("1.10.0", True, True))
+check("...asked at the update page first", asked[0], "https://updates.example/abc/latest.json")
+own_file = dict(updates._state["asset"])
+pages["api.github.com"] = R(200, {**rel, "tag_name": "v1.11.0"})
+check("the newer of the two is taken", updates.check(force=True)["latest"], "1.11.0")
+pages.update({"updates.example": OSError("down"), "api.github.com": R(404)})
+check("one down and the other empty: it says it couldn't look", (updates.check(force=True) or {}).get("latest"), "1.11.0")
+check("...", updates.state()["reached"], False)
+pages["api.github.com"] = R(200, {**rel, "tag_name": "v1.9.3"})
+check("one down, the other says nothing is newer", (updates.check(force=True), updates.state()["reached"]), (None, True))
+
+# ---- on by itself, but not under someone's hands
+f = updates._settings_file()
+f.unlink(missing_ok=True)
+check("a copy from the setup file updates by itself until told otherwise", updates.auto_on(), True)
+updates.SETUP = False
+check("...the others don't", updates.auto_on(), False)
+updates.SETUP = True
+f.write_text('{"auto": false}')
+check("...and off stays off", updates.auto_on(), False)
+f.unlink()
+check("nobody at the page: free to update", updates._away(), True)
+updates.someone_working()
+check("someone is working: it waits", updates._away(), False)
+updates._worked[0] -= updates.AWAY + 1
+check("...until they have been away a while", updates._away(), True)
+
 # ---- the download
 class S:
     def __init__(self, data):
@@ -68,6 +111,7 @@ to, asset = config.DATA_DIR / "update" / "s.exe", {"url": rel["assets"][1]["brow
 
 
 def fetched(data, a=asset):
+    to.unlink(missing_ok=True)
     updates.httpx.stream = lambda *x, **k: S(data)
     try:
         updates._fetch_setup(a, to)
@@ -78,7 +122,8 @@ def fetched(data, a=asset):
 
 check("the file GitHub describes is accepted", fetched(body), True)
 check("any other file is refused and thrown away", fetched(body + b"!"), "refused")
-check("a download that isn't on GitHub is refused", fetched(body, dict(asset, url="https://elsewhere.example/s.exe")), "refused")
+check("the same file from the update page is accepted", (own_file["url"], fetched(body, own_file)), ("https://updates.example/abc/SuluClip-Setup.exe", True))
+check("a download from anywhere else is refused", fetched(body, dict(asset, url="https://elsewhere.example/s.exe")), "refused")
 
 # ---- putting it in place, and back (a small stand-in for SuluClip: a page that answers, or doesn't)
 if os.name != "nt":

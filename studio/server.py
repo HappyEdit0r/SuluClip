@@ -247,6 +247,8 @@ class Gate:
         token = ctx._uid.set(user.id if user else None)
         try:
             if user and path == "/api/sync" and method == "GET":
+                if req.query_params.get("w"):
+                    updates.someone_working()          # an update by itself waits until they are done
                 # By far the most common request. When nothing of this user's changed it is answered right here:
                 # no worker thread, no database, no disk. Anything else falls through to the normal route.
                 quick = _sync_unchanged(req.query_params.get("v", ""))
@@ -573,6 +575,15 @@ def update_install(request: Request):
     return updates.state()
 
 
+@app.post("/api/update/check")
+def update_check(request: Request):
+    """Check now: ask at this very moment, instead of waiting for the next look."""
+    _admin(request)
+    if time.time() - updates.state()["checked"] > 5:          # a few clicks in a row are one question
+        updates.check(force=True)
+    return {**updates.state(), "found": updates.latest()}
+
+
 @app.put("/api/update/auto")
 def update_auto(request: Request, body: dict = Body(...)):
     _admin(request)
@@ -770,7 +781,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
 def status(request: Request):
     from . import notices
     me_ = _me(request)
-    return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updates_on": updates.ON, "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
+    return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updates_on": updates.ON, "update_auto": updates.auto_on(), "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
             "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL, "support": config.SUPPORT_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,

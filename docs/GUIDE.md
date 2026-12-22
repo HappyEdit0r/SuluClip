@@ -200,18 +200,23 @@ until there is room. (`SULUCLIP_DATA` in `.env` still works and takes priority.)
 
 ## Updating
 
-**Installed with SuluClip-Setup.exe:** SuluClip looks at the [Releases page](https://github.com/kanwarjotsahota01-a11y/SuluClip/releases) every half hour. When there is a new
-version, the dashboard shows it: press **Update now**, or switch on **Settings, Updates, Update automatically** (off by
-default). It downloads the new setup file, checks it against the fingerprint GitHub gives for it, installs it and starts
-again. If the new version can't start, the one you had comes back. Running a newer setup file yourself does the same job.
+**Installed with SuluClip-Setup.exe:** **Live updates** are on. SuluClip looks for a new version every five minutes and
+installs it by itself while nothing is recording or being made and nobody is using it. **Updates**, in the menu on the left,
+has the switch, **Check now** and **Update now**. The new setup file is downloaded, checked against its fingerprint, installed,
+and SuluClip starts again. If the new version can't start, the one you had comes back. Running a newer setup file yourself does
+the same job.
 
-**Installed with `git clone`:** the same button works, and SuluClip looks once a minute. Changes you made to its files are
+**Installed with `git clone`:** the same page works (the switch starts off, and the repository has to be public), and SuluClip
+looks once a minute. Changes you made to its files are
 saved first in `data/my-changes`, then put back on top of the new version.
 
 **With Docker:** `git pull && docker compose up -d --build`.
 
-Your `.env`, keys, videos and clips are never touched. Updates can only be found while the repository is public. To get them
-from a repository of your own, set `SULUCLIP_UPDATE_REPO=your-name/suluclip` in `.env`; `SULUCLIP_UPDATE_CHECK=0` turns the
+**From the ZIP:** that copy can't update itself. Its Updates page gives you the setup file; install it once.
+
+Your `.env`, keys, videos and clips are never touched. New versions come from an update page on the SuluClip website, whose
+address isn't linked anywhere, and from the repository's Releases page when it is public. Anyone who has that address, which
+is in the program, can download the setup file. To get updates from a repository of your own, set `SULUCLIP_UPDATE_REPO=your-name/suluclip` in `.env`; `SULUCLIP_UPDATE_CHECK=0` turns the
 check off. Don't point it at the PeakCut repository: its versions would replace SuluClip's name, logo and changes.
 
 ## Admins
@@ -231,7 +236,8 @@ python -m studio.admin grant you@example.com
 1. Change the code, write what is new under a heading with the next number in [CHANGELOG.md](../CHANGELOG.md), and push to `main`.
 2. On GitHub, open **Actions → Release → Run workflow** and type that number, such as `1.2.0`.
 3. GitHub builds `SuluClip-Setup.exe`, installs, starts, updates and uninstalls it on a Windows
-   machine, and publishes it on the **Releases** page only if all of that works.
+   machine, and publishes it on the **Releases** page only if all of that works. Then it puts it on the update page
+   (`site/updates/`), and checks that an old copy updates itself from there.
 
 **Actions → Tests** runs the full test suite; it also runs by itself on pull requests.
 
