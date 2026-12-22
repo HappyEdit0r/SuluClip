@@ -4,6 +4,7 @@ clip on a live stream. Nothing is downloaded and no AI is called: both are stood
 import hashlib, io, os, re, sys, tarfile, tempfile
 from pathlib import Path
 os.environ["SULUCLIP_DATA"] = tempfile.mkdtemp(prefix="pc-ru-"); os.environ["DATABASE_URL"] = ""
+os.environ.pop("SULUCLIP_MODELS", None)      # its own empty models folder, even when the others share one
 os.environ.pop("SULUCLIP_ASR_MODEL_RU_URL", None); os.environ.pop("SULUCLIP_ASR_MODEL_RU_SHA256", None)
 sys.path.insert(0, ".")
 from studio import brain, creators, fetch_model, hashtags, jobs, live, render, roman, templates, transcribe   # noqa: E402
