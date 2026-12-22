@@ -68,7 +68,8 @@ def rss():
 
 def main():
     failed = 0
-    for mode in sys.argv[1:] or ["balanced"]:
+    for arg in sys.argv[1:] or ["balanced"]:         # "balanced", or only one kind of video: "fast:Punjabi:25"
+        mode, *only = arg.split(":")
         print(f"\n===== {mode}: {engine.MODELS[mode]['label']}", flush=True)
         t = time.time()
         engine.setup(mode)
@@ -86,7 +87,7 @@ def main():
                 sizes.append((f"{type(e).__name__}: {str(e)[:150]}", len(a[1]), round(time.time() - began)))
                 raise
         ai.call = noted
-        for lang, minutes in (("English", 6), ("Hindi", 6), ("Punjabi", 6), ("English", 25)):
+        for lang, minutes in [(only[0], int(only[1]))] if only else (("English", 6), ("Hindi", 6), ("Punjabi", 6), ("English", 25)):
             words, spots, db = talk(lang, minutes)
             sizes.clear()
             t = time.time()

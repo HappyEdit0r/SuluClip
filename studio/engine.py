@@ -57,19 +57,20 @@ MODELS = {
     "fast": {"id": "qwen3.5-2b", "label": "Qwen 3.5 2B", "file": "Qwen3.5-2B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
              "sha": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", "mb": 1280,
-             "ram": 3, "about": "Quickest. Good for a first look."},
+             "ram": 3, "about": "About three times quicker, for English. It gets titles wrong in Punjabi and Hindi."},
     "balanced": {"id": "qwen3.5-4b", "label": "Qwen 3.5 4B", "file": "Qwen3.5-4B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
              "sha": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "mb": 2740,
-                 "ram": 5, "about": "Best for a laptop with a 4 GB graphics card."},
+                 "ram": 5, "about": "The best choice for most laptops, and for Punjabi and Hindi."},
     "quality": {"id": "qwen3.5-9b", "label": "Qwen 3.5 9B", "file": "Qwen3.5-9B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
              "sha": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "mb": 5680,
-                "ram": 9, "about": "Best picks and wording. Several times slower on 4 GB."},
+                "ram": 9, "about": "The largest. Much slower on a 4 GB graphics card."},
 }
 LICENCE = "Apache 2.0"
 MODES = tuple(MODELS)
-CONTEXT = 8192              # words it can look at in one go (tokens): the prompts in localbrain.py stay well inside
+CONTEXT = 16384             # how much it can look at in one go (tokens). A long stretch of Punjabi or Hindi takes about twice
+                            # as many as the same stretch of English (measured: 660 against 330 a minute of talk)
 IDLE = int(config.env("SULUCLIP_ENGINE_IDLE_MINUTES", "8")) * 60       # stopped after this long with nothing to do
 WAIT = 60                   # seconds of silence from a download before giving up
 

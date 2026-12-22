@@ -20,4 +20,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r requirements.txt
-      - run: nproc && free -g && python -u tests/engine_check.py fast balanced
+      - run: nproc && free -g && python -u tests/engine_check.py fast:Punjabi:25
