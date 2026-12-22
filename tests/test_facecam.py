@@ -15,7 +15,8 @@ def check(n, got, want=True):
 
 work = tempfile.mkdtemp(prefix="pc-facecam-work-")
 FRAMES = "100"          # four seconds at 25 frames. Noise does not compress, so the picture stays small.
-NOISE = "nullsrc=s=1280x720:r=25,noise=alls=24:allf=t"
+# a dark grey picture, not nullsrc: that one is whatever was in memory, so every computer tested a different video
+NOISE = "color=c=0x202020:s=1280x720:r=25,noise=alls=24:allf=t"
 
 
 def make(name, extra, where="0:0"):

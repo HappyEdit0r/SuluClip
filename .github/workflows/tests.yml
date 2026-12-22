@@ -1,7 +1,5 @@
 # The full test suite. Runs on pull requests, or by hand: Actions > Tests > Run workflow.
-# It runs in the same base image as the Dockerfile, so it uses the ffmpeg SuluClip ships with there. Two tests are
-# sensitive to the ffmpeg version (the original PeakCut's are too): tests/test_pieces.py fails on ffmpeg 6.1, and
-# the made-up noise videos in tests/test_facecam.py come and go on ffmpeg 8.
+# It runs in the same base image as the Dockerfile.
 name: Tests
 on:
   pull_request:

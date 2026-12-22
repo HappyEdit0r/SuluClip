@@ -46,16 +46,18 @@ check("...with the same number of frames", frames(a) == frames(b), (frames(a), f
 check("...and its sound", media.probe(b).get("has_audio", True))
 
 
-def psnr(t):
-    r = subprocess.run(["ffmpeg", "-v", "info", "-ss", f"{t:.3f}", "-i", str(a), "-ss", f"{t:.3f}", "-i", str(b), "-frames:v", "1",
-                        "-lavfi", "psnr", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    m = [x for x in r.stderr.split() if x.startswith("average:")]
-    v = m[-1].split(":")[1] if m else "0"
-    return 99.0 if v == "inf" else float(v)
+def worst():
+    """The least alike pair of frames, the two clips compared frame by frame. (Jumping to a time in each instead can land
+    one frame apart, because their keyframes are not in the same places.)"""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(a), "-i", str(b), "-lavfi",
+                        "[0:v]setpts=N/30/TB[x];[1:v]setpts=N/30/TB[y];[x][y]psnr=stats_file=-", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    v = [x.split(":")[1] for x in r.stdout.split() if x.startswith("psnr_avg:")]
+    return len(v), min((99.0 if x == "inf" else float(x) for x in v), default=0.0)
 
 
-looks = [psnr(t) for t in (0.5, 3.95, 4.05, 7.95, 8.05, 11.0)]      # around both joins, captions and heading on screen
-check("...the same picture throughout, at the joins too", min(looks) > 30, looks)
+n, low = worst()                      # captions and heading on screen, both joins included
+check("...the same picture in every frame, at the joins too", n == frames(a) and low > 35, (n, low))
 
 render._pieces = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("a piece failed"))
 again = render.render_clip(src, out, "again", dict(clip), words, 640, 360)
