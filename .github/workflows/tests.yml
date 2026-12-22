@@ -1,4 +1,7 @@
 # The full test suite. Runs on pull requests, or by hand: Actions > Tests > Run workflow.
+# It runs in the same base image as the Dockerfile, so it uses the ffmpeg SuluClip ships with there. Two tests are
+# sensitive to the ffmpeg version (the original PeakCut's are too): tests/test_pieces.py fails on ffmpeg 6.1, and
+# the made-up noise videos in tests/test_facecam.py come and go on ffmpeg 8.
 name: Tests
 on:
   pull_request:
@@ -7,18 +10,15 @@ permissions:
   contents: read
 jobs:
   tests:
-    # 24.04 has ffmpeg 6.1. With ffmpeg 8 the made-up noise videos in tests/test_facecam.py come and go (the original
-    # PeakCut does the same); the facecam tests on game-like pictures pass on both.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    container: python:3.11-slim
     timeout-minutes: 45
     env:
-      SULUCLIP_MODELS: ${{ github.workspace }}/../speech-models
+      SULUCLIP_MODELS: /speech-models
     steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ffmpeg ca-certificates bzip2 fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pip install -r requirements.txt
       - run: python -m studio.fetch_model
-      - run: python tests/run.py
+      - run: ffmpeg -version | head -1 && python tests/run.py
