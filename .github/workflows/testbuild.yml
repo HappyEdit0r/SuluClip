@@ -1,0 +1,105 @@
+# A setup file to try out, never published: no release, no update page, nothing on main. It is kept here for two weeks.
+# It is installed over the last published version on Windows, and has to make clips there with the internet cut off.
+name: Test build
+on:
+  push:
+    branches: [sulu-ai-engine]
+    paths: [".github/workflows/testbuild.yml", "installer/check_engine.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testbuild
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: 1.3.90
+      GH_TOKEN: ${{ github.token }}
+      SULUCLIP_QUIET: 1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build the setup file
+        run: |
+          choco install nsis ffmpeg -y --no-progress
+          if ($LASTEXITCODE) { throw "choco failed" }
+          New-Item -ItemType Directory pay, dist | Out-Null
+          git archive --format=zip -o pay.zip HEAD
+          Expand-Archive pay.zip pay
+          Remove-Item -Recurse -Force pay/tests, pay/site, pay/installer, pay/.github, pay/.devcontainer, pay/.gitignore, pay/.gitattributes, pay/.dockerignore
+          foreach ($f in "SuluClip", "Setup-SuluAI", "Start-SuluAI", "Stop-SuluAI", "Repair-SuluAI") {
+            if (-not (Get-Content "pay/$f.bat" -Raw).Contains("`r`n")) { throw "$f.bat must have Windows line endings" } }
+          Set-Content pay/VERSION $env:VERSION -NoNewline -Encoding ascii
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVER=$env:VERSION" "/DSRC=$pwd\pay" "/DOUT=$pwd\dist\SuluClip-Setup-Test.exe" installer\suluclip.nsi
+          if ($LASTEXITCODE) { throw "makensis failed" }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: SuluClip-Setup-Test
+          path: dist/SuluClip-Setup-Test.exe
+          retention-days: 14
+      - name: Installed over the published 1.3.1, everything is kept
+        run: |
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          gh release download v1.3.1 -p SuluClip-Setup.exe -D first
+          Start-Process first\SuluClip-Setup.exe /S -Wait
+          New-Item -Force -ItemType Directory "$app\data" | Out-Null
+          Set-Content "$app\data\update.json" '{"auto": false}' -Encoding ascii
+          Set-Content "$app\data\ai.json" '{"provider": "gemini", "models": ["gemini-3.5-flash-lite"], "base_url": "", "key": "not-a-real-key-000000"}' -Encoding ascii -NoNewline
+          Set-Content "$app\data\my-clip.txt" "keep me"
+          $before = (Get-FileHash "$app\data\ai.json").Hash
+          Start-Process dist\SuluClip-Setup-Test.exe /S -Wait
+          cmd /c "`"$app\SuluClip.bat`" < nul"
+          if ($LASTEXITCODE) { Get-Content "$app\data\suluclip.log" -Tail 40; throw "SuluClip.bat failed" }
+          if ((Get-FileHash "$app\data\ai.json").Hash -ne $before) { throw "The saved AI settings were changed" }
+          if ((Get-Content "$app\data\my-clip.txt") -ne "keep me") { throw "The data folder was touched" }
+      - name: Setup, Stop, Start and Repair files
+        run: |
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          cmd /c "`"$app\Setup-SuluAI.bat`" fast < nul"; if ($LASTEXITCODE) { throw "Setup-SuluAI.bat failed" }
+          cmd /c "`"$app\Setup-SuluAI.bat`" fast < nul"; if ($LASTEXITCODE) { throw "Setup-SuluAI.bat a second time failed" }
+          cmd /c "`"$app\Stop-SuluAI.bat`" < nul"; if ($LASTEXITCODE) { throw "Stop-SuluAI.bat failed" }
+          python installer\check_engine.py gone; if ($LASTEXITCODE) { throw "Stop left it running" }
+          cmd /c "`"$app\Start-SuluAI.bat`" < nul"; if ($LASTEXITCODE) { throw "Start-SuluAI.bat failed" }
+          $m = Get-ChildItem "$app\data\engine\models\*.gguf"
+          cmd /c "`"$app\Stop-SuluAI.bat`" < nul"
+          $s = [IO.File]::OpenWrite($m.FullName); $s.Position = 5000000; $s.WriteByte(1); $s.WriteByte(2); $s.WriteByte(3); $s.Close()      # damaged, the same size
+          cmd /c "`"$app\Repair-SuluAI.bat`" < nul"; if ($LASTEXITCODE) { throw "Repair-SuluAI.bat failed" }
+      - name: The engine ends when SuluClip is closed by force
+        run: |
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          python installer\check_engine.py gone; if ($LASTEXITCODE) { throw "The engine was left running" }
+          cmd /c "`"$app\Start-SuluAI.bat`" < nul"; if ($LASTEXITCODE) { throw "It didn't start again" }
+      - name: A video to clip, and the English speech model
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$pwd\say.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+          $dull = "Okay so let me just check the settings here for a second. The menu is loading, give it a moment. I think I need to go left over here maybe. Let me pick up this stuff first. So anyway we are just walking to the next part. Okay the map says it is that way. "
+          $s.Speak($dull + $dull + $dull)
+          $s.Speak("Wait, wait, what is that behind me? Oh my god, run, run! He is right behind me! No, the door is locked, why is the door locked? I am dead, I am so dead. Oh my god, I actually survived that with one health point! That is the craziest escape I have ever had in my life!")
+          $s.Speak($dull + $dull + $dull)
+          $s.Speak("So my grandmother walked into the room while I was streaming, and she thought I was talking to real burglars. She picked up a frying pan and she hit my monitor. She broke my monitor to save me from a video game. And then she asked me if the burglars were gone. I love her so much.")
+          $s.Speak($dull + $dull); $s.Dispose()
+          python installer\check_engine.py make say.wav talk.mp4; if ($LASTEXITCODE) { throw "No test video" }
+          Set-Location "$env:LOCALAPPDATA\SuluClip"; .venv\Scripts\python.exe -m studio.fetch_model
+          if ($LASTEXITCODE) { throw "The speech model didn't download" }
+      - name: Cut the internet off, then make clips
+        run: |
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          $base = (& "$app\.venv\Scripts\python.exe" -c "import sys; print(sys._base_executable)")
+          $all = @("$app\.venv\Scripts\python.exe", $base, (Get-Command ffmpeg).Source) + @(Get-ChildItem "$app\data\engine" -Recurse -Filter llama-server.exe | ForEach-Object FullName)
+          Set-NetFirewallProfile -Profile Domain, Public, Private -Enabled True
+          foreach ($x in ($all | Select-Object -Unique)) { New-NetFirewallRule -DisplayName "cut $x" -Direction Outbound -Program $x -Action Block | Out-Null }
+          & "$app\.venv\Scripts\python.exe" -c "import urllib.request as u; u.urlopen('https://www.google.com', timeout=8)" 2>$null
+          if (-not $LASTEXITCODE) { throw "The internet wasn't cut off, so this check would mean nothing" }
+          python installer\check_engine.py clip talk.mp4
+          $a = $LASTEXITCODE; if ($a) { Get-Content "$app\data\suluclip.log" -Tail 60; throw "Making clips without the internet failed" }

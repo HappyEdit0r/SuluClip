@@ -3,7 +3,7 @@ name: SULU AI Engine
 on:
   push:
     branches: [sulu-ai-engine]
-    paths: ["studio/engine.py", "tests/engine_check.py", ".github/workflows/engine.yml"]
+    paths: ["tests/engine_check.py"]
   workflow_dispatch:
 permissions:
   contents: read

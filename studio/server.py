@@ -1460,6 +1460,40 @@ def clip_subtitles(jid: str, cid: str, kind: str):
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
 
 
+@app.post("/api/jobs/{jid}/clips/{cid}/tighten")
+def clip_tighten(jid: str, cid: str):
+    """Cut the silences out of a clip."""
+    _clip_or_404(jid, cid)
+    _throttle("studio:" + ctx.uid(), 40, 600)
+    try:
+        return jobs.public(jobs.tighten(jid, cid))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/clips/{cid}/shape")
+def clip_shape(jid: str, cid: str, body: dict = Body(...)):
+    """Square or wide, at 720, 1080 or (from a sharp enough video) 2160 lines."""
+    _clip_or_404(jid, cid)
+    _throttle("studio:" + ctx.uid(), 40, 600)
+    try:
+        return jobs.public(jobs.make_shape(jid, cid, str(body.get("shape")), int(body.get("size") or 1080)))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/vocab")
+def vocab_get():
+    from . import vocab
+    return {"words": vocab.get(), "most": vocab.MOST}
+
+
+@app.put("/api/vocab")
+def vocab_put(body: dict = Body(...)):
+    from . import vocab
+    return {"words": vocab.save(body.get("words")), "most": vocab.MOST}
+
+
 @app.post("/api/jobs/{jid}/clips/{cid}/write")
 def clip_write(jid: str, cid: str):
     """Ask the AI for a new title, description and hashtags for one clip. Returned to the page, not saved."""

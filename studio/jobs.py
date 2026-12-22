@@ -1148,6 +1148,51 @@ def studio_export(jid, cid, settings):
     return job
 
 
+def tighten(jid, cid):
+    """Cut the silences out of a clip (the Studio's cuts, so they can be undone there)."""
+    from . import clipstudio
+    job, clip = _clip_of(jid, cid)
+    if not clip or clip.get("status") != "done":
+        raise ValueError("This clip isn't made yet.")
+    st = clip.get("studio") or {}
+    if st.get("over"):
+        raise ValueError("This clip was edited in the Studio. Cut its silences there.")
+    words = [dict(w, s=w["s"] - clip["start"], e=w["e"] - clip["start"]) for w in _drawn_words(job, clip)]
+    quiet = clipstudio.silences(job, clip, words)
+    if not quiet:
+        raise ValueError("There is no silence longer than half a second in this clip.")
+    return studio_export(jid, cid, {**{k: st[k] for k in clipstudio.SETTINGS if k in st}, "cuts": (st.get("cuts") or []) + quiet})
+
+
+def make_shape(jid, cid, shape, size):
+    """The clip in another shape or size, made in the background (shapes.py). clip["shapes"]: what there is, and is coming."""
+    from . import shapes
+    job, clip = _clip_of(jid, cid)
+    if not clip or clip.get("status") != "done":
+        raise ValueError("This clip isn't made yet.")
+    if shape not in shapes.SHAPES or size not in shapes.allowed(job):
+        raise ValueError("Choose Square or Wide, and one of the sizes offered.")
+    key, ver = f"{shape}-{size}", clip.get("version", 0)
+    has = clip.setdefault("shapes", {})
+    if has.get(key, {}).get("state") == "making":
+        return job
+    has[key] = {"state": "making", "v": ver}
+    save(job)
+
+    def work():
+        with ctx.as_user(job["user"]):
+            try:
+                with _LAYER_SLOTS:
+                    f = shapes.draw(job, clip, shape, size, Path(job["dir"]) / "clips")
+                has[key] = {"state": "ready", "file": f, "v": ver}
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                has[key] = {"state": "error", "why": safe.friendly(e, 200), "v": ver}
+            save(job)
+    threading.Thread(target=work, daemon=True, name=f"shape-{cid}").start()
+    return job
+
+
 def _render_one(job, clip, words):
     d = Path(job["dir"])
     clip["status"] = "rendering"

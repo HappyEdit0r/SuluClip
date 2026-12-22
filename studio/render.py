@@ -548,10 +548,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def build_ass(words, start, end, hook, style_name, highlight, hook_y, cap_y, note="", info=None, show_hook=True, hook_look=None,
-              script="", places=None, hook_at=0.0) -> str:
+              script="", places=None, hook_at=0.0, scaled=None) -> str:
     """style_name: a template's caption settings (dict), or one of the old style names. script: "ur", "hi" or "pa" when
     the captions are in Urdu, Hindi or Punjabi (Gurmukhi) script. places: where the captions go over time, when the layout changes."""
-    st = _cap_style(style_name)
+    st = dict(scaled) if scaled else _cap_style(style_name)      # scaled: that style made for another shape (shapes.py)
     if script in SCRIPT_FONTS:
         name, _f, grow = SCRIPT_FONTS[script]
         st.update(font=name, size=int(st["size"] * grow), upper=False)
@@ -910,6 +910,22 @@ def _logo(logo, n):
 
 _qsv_ok = None
 _nvenc_ok = None          # an NVIDIA card's own video encoder: tried first, and not again once it has failed
+
+
+def encoders() -> list:
+    """The ways to write the video here, the quickest first: the graphics card's own encoder, then the processor, which
+    always works. [(name, ffmpeg's settings, starting with the pixel format)]"""
+    global _nvenc_ok
+    if _nvenc_ok is None and not engine.gpu_now():
+        _nvenc_ok = False                                 # no NVIDIA card here
+    out = []
+    if _nvenc_ok is not False:
+        out.append(("nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0"]))
+    if _qsv_ok is not False:
+        out.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
+    return out + [("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"])]
+
+
 RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
 
 
@@ -1136,14 +1152,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         if v:
             base += ["-metadata", f"{k}={v}"]
     base += ["-movflags", "+faststart", "-pix_fmt"]
-    encoders = []
-    if _nvenc_ok is None and not engine.gpu_now():
-        _nvenc_ok = False                                 # no NVIDIA card here
-    if _nvenc_ok is not False:
-        encoders.append(("nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0"]))
-    if _qsv_ok is not False:
-        encoders.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
-    encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
+    tries = encoders()
     err, ok = None, False
     head = f"fps={config.OUT_FPS},"
     # In pieces only with the encoder every piece can share (the hardware one is tried once first), a graph of the
@@ -1174,7 +1183,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         finally:
             with _pieces_lock:
                 _pieces_out -= k
-    for label, enc in ([] if ok else encoders):
+    for label, enc in ([] if ok else tries):
         p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
         if p.returncode == 0:

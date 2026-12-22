@@ -6,6 +6,19 @@
 - Captions without a key: the speech is written down on the visitor's own device (a download of about 80 MB, the first time only). Good in English; Hindi, Urdu and Punjabi come out much better with Gemini.
 - Fixed: writing captions could wait for ever. Every request to Gemini now has a time limit, other models are tried when one is busy or used up, and when nothing helps the page says why and what to do.
 
+## 1.4.0
+
+- SULU AI Engine: SuluClip's own AI, on your own computer. No key, no account, no cost and no limits, and what is said in your videos isn't sent to any AI service. Set it up on the AI page with one press (about 2.7 GB, once). After that it works without the internet.
+- Local only is on from the start: no outside AI service is used, also when a key was saved. The key and settings are kept, and come back when you switch Local only off.
+- Three modes: Fast, Balanced and Quality. The AI page shows what is measured: speed, processor, memory, graphics card and storage.
+- Pause a video and go on later, try a failed one again, and one video at a time while the AI runs on this computer.
+- Captions as SRT and VTT files, silences cut out with one press, and clips in square and wide, at 720p, 1080p and, from a sharp enough video, 4K.
+- Names and gaming words: write yours down once in Settings, Speech models, and captions spell them right.
+- An NVIDIA graphics card writes the video files, when there is one.
+- Private access: use SuluClip from your phone and let one more person sign in, through Tailscale, never over the open internet.
+- Start with Windows, and SuluClip comes back by itself after a crash.
+- Setup-SuluAI.bat, Start-SuluAI.bat, Stop-SuluAI.bat and Repair-SuluAI.bat in SuluClip's folder.
+
 ## 1.3.1
 
 - Fixed: installing a new version while SuluClip was still running left the old one going in the background, so nothing seemed to change. Opening SuluClip now closes the old one and starts the new one. If it is recording or making clips, it says so and waits.
