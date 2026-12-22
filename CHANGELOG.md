@@ -10,10 +10,10 @@
 
 - SULU AI Engine: SuluClip's own AI, on your own computer. No key, no account, no cost and no limits, and what is said in your videos isn't sent to any AI service. Set it up on the AI page with one press (about 2.7 GB, once). After that it works without the internet.
 - Local only is on from the start: no outside AI service is used, also when a key was saved. The key and settings are kept, and come back when you switch Local only off.
-- Three modes: Fast, Balanced and Quality. The AI page shows what is measured: speed, processor, memory, graphics card and storage.
+- Three modes: Fast, Balanced and Quality. Each uses the chip that is quicker on your computer, and a lighter one takes over when memory is short. The AI page shows what is measured: speed, processor, memory, graphics card and storage.
 - Pause a video and go on later, try a failed one again, and one video at a time while the AI runs on this computer.
 - Captions as SRT and VTT files, silences cut out with one press, and clips in square and wide, at 720p, 1080p and, from a sharp enough video, 4K.
-- Names and gaming words: write yours down once in Settings, Speech models, and captions spell them right.
+- Names and gaming words: write yours down once in Settings, Speech models, and captions spell them right. Common English and gaming words in Punjabi and Hindi talk are spelled right by themselves.
 - An NVIDIA graphics card writes the video files, when there is one.
 - Private access: use SuluClip from your phone and let one more person sign in, through Tailscale, never over the open internet.
 - Start with Windows, and SuluClip comes back by itself after a crash.
