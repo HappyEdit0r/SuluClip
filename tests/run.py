@@ -65,6 +65,7 @@ def main() -> int:
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),
+                ("captions as SRT and VTT files", ["tests/test_subtitles.py"]),
                 ("caption fonts: each bundled with its licence and really drawn", ["tests/test_fonts.py"]),
                 ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),
                 ("every post credits the streamer", ["tests/test_credit.py"]),

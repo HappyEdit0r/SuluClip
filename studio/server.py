@@ -1392,6 +1392,24 @@ def clip_text(jid: str, cid: str, body: dict = Body(...)):
     return jobs.public(job)
 
 
+@app.get("/api/jobs/{jid}/clips/{cid}/captions.{kind}")
+def clip_subtitles(jid: str, cid: str, kind: str):
+    """The clip's captions as a subtitle file (srt or vtt), named like the clip."""
+    from urllib.parse import quote
+
+    from . import subtitles
+    if kind not in subtitles.KINDS:
+        raise HTTPException(404, "Not Found")
+    job, clip = _clip_or_404(jid, cid)
+    try:
+        text = subtitles.make(job, clip, kind)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    name = f"{account.clip_title_name(clip, cid)}.{kind}"
+    return Response(text.encode("utf-8"), media_type=subtitles.KINDS[kind] + "; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
+
+
 @app.post("/api/jobs/{jid}/clips/{cid}/write")
 def clip_write(jid: str, cid: str):
     """Ask the AI for a new title, description and hashtags for one clip. Returned to the page, not saved."""

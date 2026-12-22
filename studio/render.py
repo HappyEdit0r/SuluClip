@@ -8,7 +8,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates, track
+from . import config, engine, roman, split, templates, track
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -909,6 +909,7 @@ def _logo(logo, n):
 
 
 _qsv_ok = None
+_nvenc_ok = None          # an NVIDIA card's own video encoder: tried first, and not again once it has failed
 RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
 
 
@@ -1092,7 +1093,7 @@ def _pieces(work, src, name, start, dur, more, fc_of, k, meta):
 
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
                info, extras, meta, picture="") -> dict:
-    global _qsv_ok
+    global _qsv_ok, _nvenc_ok
     (work / f"{name}.ass").write_text(ass, encoding="utf-8")
     (work / "f").mkdir()
     for f in config.FONTS_DIR.glob("*.ttf"):
@@ -1136,6 +1137,10 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             base += ["-metadata", f"{k}={v}"]
     base += ["-movflags", "+faststart", "-pix_fmt"]
     encoders = []
+    if _nvenc_ok is None and not engine.gpu_now():
+        _nvenc_ok = False                                 # no NVIDIA card here
+    if _nvenc_ok is not False:
+        encoders.append(("nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0"]))
     if _qsv_ok is not False:
         encoders.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
     encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
@@ -1144,7 +1149,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
     # In pieces only with the encoder every piece can share (the hardware one is tried once first), a graph of the
     # usual shape, no moving picture, and a clip long enough to be worth it.
     moving = bool(logo) and Path(str(logo.get("path", ""))).suffix.lower() in (".gif", ".webm", ".mov")
-    k = 1 if (picture or moving or _qsv_ok is not False or end - start < 8 or fc.count(head) != 1 or fc.count(caps) != 1) \
+    k = 1 if (picture or moving or _nvenc_ok is not False or _qsv_ok is not False or end - start < 8 or fc.count(head) != 1 or fc.count(caps) != 1) \
         else spare_pieces()
     if k > 1:
         def fc_of(off, n0, n1):      # this piece's graph: the clip's frames n0..n1 only, the captions and emoji on the clip's clock
@@ -1175,11 +1180,15 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         if p.returncode == 0:
             if label == "qsv":
                 _qsv_ok = True
+            elif label == "nvenc":
+                _nvenc_ok = True
             ok = True
             break
         err = p.stderr[-1200:]
         if label == "qsv":
             _qsv_ok = False
+        elif label == "nvenc" and not _nvenc_ok:          # it worked before: a passing trouble (its memory was full), not a missing encoder
+            _nvenc_ok = False
     if not ok:
         raise RuntimeError(f"Render failed: {err}")
     cover_t = min(1.2, (end - start) / 2)
