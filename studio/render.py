@@ -24,10 +24,12 @@ STYLES = {
 }
 HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF", "pad_x": 36, "pad_y": 22, "radius": 26,
         "max_w": 900}
-# Urdu and Hindi in their own script: drawn with these whatever the style's font (its letters are Latin only), a
+# Urdu, Hindi and Punjabi in their own script: drawn with these whatever the style's font (its letters are Latin only), a
 # whole line at a time so the caption engine joins the letters and runs Urdu right to left
 # (heavy, rounded faces made for screens: the calligraphic Nastaliq and the thin Devanagari read badly on a video)
 SCRIPT_FONTS = {"ur": ("Noto Sans Arabic ExtraBold", "NotoSansArabic-ExtraBold.ttf", 1.0), "hi": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", 1.0),
+                # Punjabi in Gurmukhi (Mukta Mahee, SIL OFL 1.1, by Ek Type)
+                "pa": ("Mukta Mahee ExtraBold", "MuktaMahee-ExtraBold.ttf", 1.0),
                 # Vietnamese is written in Latin letters, but most caption fonts have none of its own (ơ, ư, the stacked
                 # tones), so it is drawn in Be Vietnam Pro (SIL OFL 1.1, from Google Fonts)
                 "vi": ("Be Vietnam Pro Bold", "BeVietnamPro-Bold.ttf", 1.0)}
@@ -454,6 +456,7 @@ def _round_box(x0, y0, x1, y1, r):
 
 
 _SCRIPT_RANGES = {"ur": re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]"), "hi": re.compile(r"[\u0900-\u097F]"),
+                  "pa": re.compile(r"[\u0A00-\u0A7F]"),
                   "vi": re.compile(r"[ăâđêôơưĂÂĐÊÔƠƯ\u1EA0-\u1EF9]")}   # the letters only Vietnamese has
 
 
@@ -546,8 +549,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def build_ass(words, start, end, hook, style_name, highlight, hook_y, cap_y, note="", info=None, show_hook=True, hook_look=None,
               script="", places=None, hook_at=0.0) -> str:
-    """style_name: a template's caption settings (dict), or one of the old style names. script: "ur" or "hi" when the
-    captions are in Urdu or Hindi script. places: where the captions go over time, when the layout changes."""
+    """style_name: a template's caption settings (dict), or one of the old style names. script: "ur", "hi" or "pa" when
+    the captions are in Urdu, Hindi or Punjabi (Gurmukhi) script. places: where the captions go over time, when the layout changes."""
     st = _cap_style(style_name)
     if script in SCRIPT_FONTS:
         name, _f, grow = SCRIPT_FONTS[script]

@@ -1,11 +1,11 @@
 # Builds SuluClip-Setup.exe on Windows, installs it there, checks that it really runs, then publishes it.
-# New version: Actions > Release > Run workflow, and type a version number such as 1.0.1.
+# New version: add it to CHANGELOG.md, then Actions > Release > Run workflow, and type its number, such as 1.2.0.
 name: Release
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version number, for example 1.0.1"
+        description: "Version number, for example 1.2.0 (it needs its own part in CHANGELOG.md)"
         required: true
         type: string
 permissions:
@@ -28,9 +28,14 @@ jobs:
           python-version: "3.12"
       - name: Check the version number
         run: |
-          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Use three numbers, such as 1.0.1" }
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Use three numbers, such as 1.2.0" }
           $tags = git ls-remote --tags origin "refs/tags/v$env:VERSION"
           if ($tags) { throw "Version $env:VERSION is already published" }
+          $log = (Get-Content CHANGELOG.md -Raw -Encoding utf8) -replace "`r", ""
+          $m = [regex]::Match($log, "(?ms)^## $([regex]::Escape($env:VERSION))[^\n]*\n(.*?)(?=^## |\z)")
+          if (-not $m.Success) { throw "Write what's new under '## $env:VERSION' in CHANGELOG.md first" }
+          $how = "`n`n### Install`n`nDownload **SuluClip-Setup.exe** and run it. Windows may say it doesn't know this app, because the file isn't signed: choose **More info**, then **Run anyway**. Installing over an older SuluClip keeps your videos, clips and settings."
+          Set-Content notes.md ($m.Groups[1].Value.Trim() + $how) -Encoding utf8
       - name: Install NSIS and ffmpeg
         run: |
           choco install nsis ffmpeg -y --no-progress
@@ -43,10 +48,23 @@ jobs:
           Expand-Archive pay.zip pay
           Remove-Item -Recurse -Force pay/tests, pay/installer, pay/.github, pay/.devcontainer, pay/.gitignore, pay/.gitattributes, pay/.dockerignore
           if (-not (Get-Content pay/SuluClip.bat -Raw).Contains("`r`n")) { throw "SuluClip.bat must have Windows line endings" }
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVER=$env:VERSION" "/DSRC=$pwd\pay" "/DOUT=$pwd\dist\SuluClip-Setup.exe" installer\suluclip.nsi
-          if ($LASTEXITCODE) { throw "makensis failed" }
+          function Build($version, $from, $to) {
+            Set-Content "$from/VERSION" $version -NoNewline -Encoding ascii
+            & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVER=$version" "/DSRC=$pwd\$from" "/DOUT=$pwd\$to" installer\suluclip.nsi
+            if ($LASTEXITCODE) { throw "makensis failed" }
+          }
+          Build $env:VERSION pay dist\SuluClip-Setup.exe
+          # two pretend newer versions, only for the update check below: one that works and one that can't start
+          New-Item -ItemType Directory trial | Out-Null
+          Copy-Item -Recurse pay pay98; Set-Content pay98/studio/server.py "raise SystemExit('broken on purpose')"
+          Copy-Item -Recurse pay pay99
+          Build 98.0.0 pay98 trial\98.exe
+          Build 99.0.0 pay99 trial\99.exe
       - name: Install it and start SuluClip
+        env:
+          SULUCLIP_UPDATE_API: http://127.0.0.1:9100
         run: |
+          Start-Process python "installer\check_update.py serve 9100 trial\98.exe 98.0.0" -WindowStyle Hidden
           Start-Process dist\SuluClip-Setup.exe /S -Wait
           $app = "$env:LOCALAPPDATA\SuluClip"
           cmd /c "`"$app\SuluClip.bat`" < nul"
@@ -64,6 +82,23 @@ jobs:
           Set-Location "$env:LOCALAPPDATA\SuluClip"
           .venv\Scripts\python.exe "$env:GITHUB_WORKSPACE\installer\check_speech.py" $wav
           if ($LASTEXITCODE) { throw "Speech to text failed" }
+      - name: Update now, with a broken version and then a good one
+        env:
+          SULUCLIP_UPDATE_API: http://127.0.0.1:9101
+        run: |
+          $app = "$env:LOCALAPPDATA\SuluClip"
+          Set-Content "$app\data\my-clip.txt" "keep me"
+          python installer\check_update.py press $env:VERSION
+          $a = $LASTEXITCODE; Get-Content "$app\data\update\update.log"
+          if ($a) { throw "The broken version wasn't taken out again" }
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Start-Process python "installer\check_update.py serve 9101 trial\99.exe 99.0.0" -WindowStyle Hidden
+          Start-Sleep 3
+          cmd /c "`"$app\SuluClip.bat`" < nul"
+          python installer\check_update.py press 99.0.0
+          $a = $LASTEXITCODE; Get-Content "$app\data\update\update.log" -Tail 12
+          if ($a) { throw "Updating failed" }
+          if ((Get-Content "$app\data\my-clip.txt") -ne "keep me") { throw "The data folder was touched" }
       - name: Uninstall keeps videos and settings
         run: |
           Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
@@ -74,5 +109,5 @@ jobs:
           if (-not (Test-Path "$app\data")) { throw "The data folder was removed" }
       - name: Publish
         run: |
-          gh release create "v$env:VERSION" dist/SuluClip-Setup.exe dist/SuluClip-source.zip --target $env:GITHUB_SHA --title "SuluClip $env:VERSION" --notes "Download **SuluClip-Setup.exe** and run it. Windows may say it doesn't know this app, because the file isn't signed: choose More info, then Run anyway. Then add your own AI key on the AI page."
+          gh release create "v$env:VERSION" dist/SuluClip-Setup.exe dist/SuluClip-source.zip --target $env:GITHUB_SHA --title "SuluClip $env:VERSION" --notes-file notes.md
           if ($LASTEXITCODE) { throw "Publishing failed" }

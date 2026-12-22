@@ -6,7 +6,12 @@ request to the same address `git` itself uses, which has no hourly allowance to 
 changes does it ask GitHub's API what was added, to show the list. Nothing about this computer or its users is
 sent. The owner sees a notice in the dashboard within a minute or two, with no restart.
 
-    SULUCLIP_UPDATE_REPO     where to look, as name/repository. Empty (the default): never look
+Installed with SuluClip-Setup.exe (Windows) there is no .git: the file VERSION says which version this is, and the
+newest one is the latest on the repository's Releases page, looked at every half hour. Update now downloads its
+SuluClip-Setup.exe, checks it against the SHA-256 fingerprint GitHub gives for it, and hands over to
+studio/apply_update.py, which installs it and puts the old version back if the new one can't start.
+
+    SULUCLIP_UPDATE_REPO     where to look, as name/repository (it has to be public, or nothing is found)
     SULUCLIP_UPDATE_BRANCH   which branch (default: main)
     SULUCLIP_UPDATE_CHECK=0  never look
 
@@ -28,16 +33,21 @@ import threading
 import time
 from pathlib import Path
 
+import hashlib
+
 import httpx
 
 from . import config
 
-REPO = (config.env("SULUCLIP_UPDATE_REPO") or "").strip().strip("/")
+REPO = (config.env("SULUCLIP_UPDATE_REPO") or "kanwarjotsahota01-a11y/SuluClip").strip().strip("/")
 BRANCH = (config.env("SULUCLIP_UPDATE_BRANCH") or "main").strip()
 ON = config.env("SULUCLIP_UPDATE_CHECK", "1") != "0" and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", REPO))
 EVERY = 60
+API = (config.env("SULUCLIP_UPDATE_API") or "https://api.github.com").rstrip("/")
+SETUP_NAME = "SuluClip-Setup.exe"
+SETUP_EVERY = 1800            # GitHub allows 60 of these questions an hour from one address
 UA = {"User-Agent": "SuluClip-update-check"}
-_state = {"checked": 0.0, "result": None, "seen": "", "notes": None}
+_state = {"checked": 0.0, "result": None, "seen": "", "notes": None, "reached": None, "asset": None}
 _lock = threading.Lock()
 _started = False
 
@@ -73,6 +83,48 @@ def current() -> str:
 RUNNING = current()       # the code in memory: what SuluClip is actually running until it is restarted
 
 
+def _version() -> str:
+    """The version number the setup file wrote, or "" for a copy that didn't come from one."""
+    try:
+        v = (config.ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return v if re.fullmatch(r"\d+\.\d+\.\d+", v) else ""
+
+
+VERSION = _version()
+
+
+def _from_setup() -> bool:
+    """Was this copy put here by SuluClip-Setup.exe (and is it still where the setup file puts it)?"""
+    home = os.environ.get("LOCALAPPDATA") or ""
+    return bool(os.name == "nt" and VERSION and not RUNNING and home and (config.ROOT / "Uninstall.exe").is_file()
+                and os.path.normcase(str(config.ROOT)) == os.path.normcase(str((Path(home) / "SuluClip").resolve())))
+
+
+SETUP = _from_setup()
+
+
+def _check_release():
+    """The newest version on the Releases page, when it is newer than this one."""
+    r = httpx.get(f"{API}/repos/{REPO}/releases/latest", timeout=20, follow_redirects=True,
+                  headers={"Accept": "application/vnd.github+json", **UA})
+    _state["reached"] = r.status_code == 200
+    if r.status_code != 200:                 # a private repository, none published yet, or GitHub is having a moment
+        return None if r.status_code == 404 else _state["result"]
+    d = r.json()
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(d.get("tag_name") or ""))
+    if not m or tuple(map(int, m.groups())) <= tuple(map(int, VERSION.split("."))):
+        return None
+    a = next((x for x in d.get("assets") or [] if x.get("name") == SETUP_NAME), None) or {}
+    sha = re.fullmatch(r"sha256:([0-9a-f]{64})", str(a.get("digest") or ""))
+    _state["asset"] = {"url": str(a.get("browser_download_url") or ""), "sha": sha.group(1)} if sha else None
+    lines = [re.sub(r"^[-*]\s+|\*\*", "", x.strip()) for x in str(d.get("body") or "").splitlines() if re.match(r"\s*[-*]\s", x)]
+    return {"current": VERSION, "latest": ".".join(m.groups()), "behind": None, "restart": False,
+            "notes": [{"sha": "", "title": x[:140], "date": str(d.get("published_at") or "")[:10]} for x in lines[:20]],
+            "url": f"https://github.com/{REPO}/releases/latest"}
+
+
 def newest() -> str:
     """The commit the project is on right now, from the address git itself asks. "" if it cannot be told."""
     r = httpx.get(f"https://github.com/{REPO}.git/info/refs", params={"service": "git-upload-pack"}, headers=UA, timeout=15)
@@ -103,14 +155,22 @@ def check(force: bool = False):
         return None
     with _lock:
         now = time.time()
-        if not force and now - _state["checked"] < EVERY:
+        if not force and now - _state["checked"] < (SETUP_EVERY if SETUP else EVERY):
             return _state["result"]
         _state["checked"] = now
+        if SETUP:
+            try:
+                _state["result"] = _check_release()
+            except Exception:  # noqa: BLE001 - offline: what was known stays
+                _state["reached"] = False
+            return _state["result"]
         here, on_disk = RUNNING, current()
         try:
             top = newest() if here else ""
         except Exception:  # noqa: BLE001 - offline: what was known stays, and it is asked again in a minute
+            _state["reached"] = False
             return _state["result"]
+        _state["reached"] = bool(top)
         if not top or top == here:
             _state.update(result=None, seen=top)
             return None
@@ -184,7 +244,8 @@ _updated = {}
 def note_version(used_before: bool):
     """Called once at start. `used_before`: this copy already has someone's work, so no record means it was updated
     from a version that kept none."""
-    if not RUNNING:
+    now = RUNNING or (VERSION if SETUP else "")
+    if not now:
         return
     f = config.DATA_DIR / "version.json"
     try:
@@ -192,9 +253,9 @@ def note_version(used_before: bool):
         had = had if isinstance(had, dict) else {}
     except (OSError, ValueError):
         had = {}
-    if had.get("version") != RUNNING:
+    if had.get("version") != now:
         # (the version that ran before is kept too, so "See what's new" can list what came in between)
-        had = {"version": RUNNING, "updated": time.time() if had.get("version") or used_before else 0,
+        had = {"version": now, "updated": time.time() if had.get("version") or used_before else 0,
                "from": str(had.get("version") or "")}
         try:
             f.write_text(json.dumps(had), encoding="utf-8")
@@ -202,7 +263,7 @@ def note_version(used_before: bool):
             pass
     _updated.clear()
     if had.get("updated") and time.time() - had["updated"] < 7 * 86400:
-        _updated.update(version=RUNNING[:7], at=had["updated"], since=str(had.get("from") or ""))
+        _updated.update(version=now[:7], at=had["updated"], since=str(had.get("from") or ""))
 
 
 def updated():
@@ -223,7 +284,11 @@ def _git(*args, timeout=300) -> str:
 def can_install():
     """(can this copy update itself, and if not, why in plain words)."""
     if not ON:
-        return False, "Updates are off. Put SuluClip in a GitHub repository of yours and set SULUCLIP_UPDATE_REPO=name/repository in .env to turn them on."
+        return False, "Update checks are switched off on this copy."
+    if SETUP:
+        if _state["result"] and not _state["asset"]:
+            return False, "The new version has no fingerprint to check it against. Download it from the Releases page instead."
+        return True, ""
     if Path("/.dockerenv").exists():
         return False, "This copy runs in Docker. Update it with: git pull && docker compose up -d --build"
     if not current() or not shutil.which("git"):
@@ -243,7 +308,8 @@ def state() -> dict:
     ok, why = can_install()
     return {"can": ok, "why": why, "auto": auto_on(), "doing": _inst["doing"], "error": _inst["error"],
             "percent": next((n for start, n in STEPS if _inst["doing"].startswith(start)), 0),
-            "version": (RUNNING or "")[:7], "mine": ok and _changed_by_hand()}
+            "version": (RUNNING or VERSION)[:7], "mine": ok and not SETUP and _changed_by_hand(),
+            "reached": _state["reached"], "setup": SETUP}
 
 
 def _changed_by_hand() -> bool:
@@ -393,6 +459,56 @@ def _restart():
     os._exit(0)
 
 
+def _fetch_setup(asset: dict, to: Path):
+    """The new setup file, downloaded and checked: anything but the exact file GitHub has the fingerprint of is refused."""
+    if not (asset["url"].startswith("https://github.com/") or API != "https://api.github.com"):
+        raise RuntimeError("The download isn't on GitHub.")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    sha, got = hashlib.sha256(), 0
+    with httpx.stream("GET", asset["url"], timeout=60, follow_redirects=True, headers=UA) as r, to.open("wb") as f:
+        r.raise_for_status()
+        for part in r.iter_bytes(1 << 20):
+            got += len(part)
+            if got > 1 << 30:
+                raise RuntimeError("The download is far too big to be SuluClip.")
+            sha.update(part)
+            f.write(part)
+    if sha.hexdigest() != asset["sha"]:
+        to.unlink(missing_ok=True)
+        raise RuntimeError("The download wasn't the file GitHub describes, so it was thrown away.")
+
+
+def _install_setup():
+    """Get the new setup file, then hand over to apply_update.py and end: files in use can't be replaced."""
+    found, asset = _state["result"], _state["asset"]
+    if not found or not asset:
+        raise RuntimeError("There is no newer version right now.")
+    _inst["doing"] = "Downloading the new version"
+    to = config.DATA_DIR / "update" / SETUP_NAME
+    _fetch_setup(asset, to)
+    while not _idle():
+        _inst["doing"] = "Waiting for recordings and videos to finish"
+        time.sleep(10)
+    _inst["doing"] = "Installing the new version"
+    log = open(config.DATA_DIR / "update" / "update.log", "ab")      # noqa: SIM115 - handed over
+    subprocess.Popen([sys.executable, "-m", "studio.apply_update", str(to), found["latest"], str(config.PORT), str(config.DATA_DIR)],
+                     cwd=config.ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    time.sleep(3)                                    # long enough for the page to hear "Installing"
+    os._exit(0)
+
+
+def _last_failure():
+    """An update that was put back: said on the page, and not tried again by itself."""
+    f = config.DATA_DIR / "update" / "failed.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        _inst.update(error=str(d.get("error") or "")[:300], failed=str(d.get("version") or ""))
+        f.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def install():
     """Update now. One at a time; waits for recordings and videos to finish before restarting."""
     if not _inst_lock.acquire(blocking=False):
@@ -406,6 +522,8 @@ def install():
         while not _idle():
             _inst["doing"] = "Waiting for recordings and videos to finish"
             time.sleep(15)
+        if SETUP:
+            _install_setup()
         if _download():
             _inst["doing"] = "Restarting SuluClip"
             while not _idle():
@@ -429,6 +547,8 @@ def start(idle=None):
     global _started, _idle
     if idle:
         _idle = idle
+    if SETUP:
+        _last_failure()
     if not ON or _started:
         return
     _started = True

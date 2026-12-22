@@ -7,7 +7,7 @@ SuluClip runs as three containers on one Linux server: the app, PostgreSQL, and 
 - A Linux server with Docker. Clipping is CPU work: plan on **8+ CPU cores, 16 GB RAM and 200+ GB of disk** if
   several people will use it. Transcription runs at roughly 10x real time per video on 4 cores.
 - A domain name pointing at the server (an `A` record).
-- An AI key (see "Choose your AI" in the README). Optional: a Google "Web application" OAuth client, and an SMTP
+- An AI key (see "Choose your AI" in docs/GUIDE.md). Optional: a Google "Web application" OAuth client, and an SMTP
   service for emails.
 
 ## Steps

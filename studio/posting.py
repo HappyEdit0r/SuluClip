@@ -225,7 +225,7 @@ def _post(p):
         if acc["platform"] == "youtube":
             # the language the captions are in (Hinglish counts as Hindi), and when it was streamed or recorded
             lang = ((job.get("options") or {}).get("cap_lang") or (clip.get("heard") or {}).get("lang") or job.get("lang") or "")[:2]
-            lang = {"ro": "hi"}.get(lang, lang)
+            lang = {"ro": "hi", "rp": "pa"}.get(lang, lang)      # captions in Roman letters: Hindi, Punjabi
             rid, url = accounts.youtube_upload(acc, path, title, cap + "\n\n#Shorts", clip.get("hashtags", []), creator["privacy"],
                                                lang=lang, recorded=float(job.get("created") or 0))
         elif acc["platform"] == "instagram":

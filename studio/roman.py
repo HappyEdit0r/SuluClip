@@ -48,11 +48,49 @@ def _cyrillic_kept(word: str) -> bool:
     return all(ch in CYRILLIC_KEPT for ch in word)
 
 
+GURMUKHI = re.compile(r"[\u0A00-\u0A7F]")
+_PA_WORDS = {"ਹੈ": "hai", "ਹੈਂ": "hain", "ਹਨ": "han", "ਹਾਂ": "haan", "ਨਹੀਂ": "nahi", "ਨੀ": "ni", "ਮੈਂ": "main", "ਮੈਨੂੰ": "mainu",
+             "ਤੂੰ": "tu", "ਤੈਨੂੰ": "tainu", "ਤੁਸੀਂ": "tusi", "ਅਸੀਂ": "asi", "ਨੂੰ": "nu", "ਵਿੱਚ": "vich", "ਵਿਚ": "vich", "ਕੀ": "ki",
+             "ਜੀ": "ji", "ਸੀ": "si", "ਦੀ": "di", "ਵੀ": "vi", "ਹੀ": "hi", "ਇਹ": "eh", "ਉਹ": "oh", "ਕਿਉਂ": "kyon", "ਕਿਵੇਂ": "kiven",
+             "ਕਿੱਥੇ": "kithe", "ਇੱਥੇ": "ithe", "ਉੱਥੇ": "uthe", "ਅਤੇ": "ate", "ਬਹੁਤ": "bahut", "ਪੰਜਾਬੀ": "punjabi", "ਪੰਜਾਬ": "punjab",
+             "ਸਾਰੇ": "saare", "ਗੱਲ": "gall", "ਠੀਕ": "theek", "ਵੀਰੇ": "veere", "ਵੀਰ": "veer"}
+
+
+def _punjabi_word(w: str) -> str:
+    """A Punjabi word in Gurmukhi letters, spelled in Roman ones. The two alphabets are laid out alike, so it goes through
+    the Hindi rules, with Gurmukhi's own signs put in first: addak doubles the next letter, tippi is an n."""
+    import unicodedata
+    if w in _PA_WORDS:
+        return _PA_WORDS[w]
+    whole = unicodedata.normalize("NFD", w)                    # letters with a dot below: always as letter + dot
+    out, i = "", 0
+    while i < len(whole):
+        ch, nxt = whole[i], whole[i + 1:i + 2]
+        n = ord(ch)
+        if ch == "\u0A71":                                     # addak
+            if nxt and "\u0A15" <= nxt <= "\u0A39":
+                out += chr(ord(nxt) - 0x100) + _VIRAMA
+        elif ch in "\u0A70\u0A02\u0A01":                       # tippi, bindi
+            out += "ं"
+        elif ch == "\u0A38" and nxt == "\u0A3C":                # sassa with a dot: sh
+            out += "श"
+            i += 1
+        elif ch == "\u0A5C":                                    # rarha
+            out += "ड" + _NUKTA_SIGN
+        elif ch in "\u0A72\u0A73\u0A74\u0A75" or not 0x0A00 <= n <= 0x0A7F:
+            out += "" if 0x0A00 <= n <= 0x0A7F else ch          # bare vowel carriers
+        else:
+            out += chr(n - 0x100)                              # the same letter in the Hindi block
+        i += 1
+    # (a stray sign with no letter to sit on would be left as it is)
+    return re.sub(DEVANAGARI, lambda m: _SIGNS.get(m.group(0), ""), _word(out))
+
+
 def needs_roman(text: str) -> bool:
-    """Is this in a script that captions should show in Roman letters instead (Hindi, Urdu, Arabic, Greek or Korean
+    """Is this in a script that captions should show in Roman letters instead (Hindi, Urdu, Punjabi, Arabic, Greek or Korean
     letters, or Cyrillic letters other than Russian, Ukrainian, Belarusian and Bulgarian ones)?"""
     text = text or ""
-    return bool(DEVANAGARI.search(text) or OTHER_SCRIPT.search(text) or MORE_SCRIPTS.search(text)
+    return bool(DEVANAGARI.search(text) or GURMUKHI.search(text) or OTHER_SCRIPT.search(text) or MORE_SCRIPTS.search(text)
                 or not _cyrillic_kept("".join(CYRILLIC.findall(text))))
 
 
@@ -260,10 +298,12 @@ _URDU_RUN = r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]+"
 
 
 def to_roman(text: str) -> str:
-    """Every Hindi and Urdu word in the text spelled in Roman letters. Anything else is left exactly as it is."""
+    """Every Hindi, Urdu and Punjabi word in the text spelled in Roman letters. Anything else is left exactly as it is."""
     text = text or ""
     if DEVANAGARI.search(text):
         text = re.sub(_HINDI_RUN, lambda m: _word(m.group(0)), text)
+    if GURMUKHI.search(text):
+        text = re.sub(r"[\u0A00-\u0A7F]+", lambda m: _punjabi_word(m.group(0)), text).replace("।", ".")
     if OTHER_SCRIPT.search(text):
         text = text.replace("،", ",").replace("؟", "?").replace("۔", ".")
         text = re.sub(_URDU_RUN, lambda m: _urdu_word(m.group(0)), text)
@@ -284,5 +324,5 @@ def unicodedata_nfc(s: str) -> str:
 
 
 def words(ws: list) -> list:
-    """Caption words ({'w', 's', 'e'}) with any Hindi or Urdu in Roman letters. Timings are untouched."""
+    """Caption words ({'w', 's', 'e'}) with any Hindi, Urdu or Punjabi in Roman letters. Timings are untouched."""
     return [dict(w, w=to_roman(w["w"])) if needs_roman(w.get("w", "")) else w for w in ws]

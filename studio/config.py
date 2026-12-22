@@ -325,7 +325,7 @@ CAM_Y = int(env("SULUCLIP_CAM_Y") or "500")
 
 # The release people are told about: the What's new pop-up (web/index.html WN_VER is the same string), the bell
 # notice every account gets once, and the "new version" note an open page shows when it is older than this.
-RELEASE = "2026-12-22"
+RELEASE = "2026-12-22b"
 RELEASE_NOTICE = env("SULUCLIP_RELEASE_NOTICE", "1") == "1"
 NEWS_ALWAYS = env("SULUCLIP_NEWS_ALWAYS", "0") == "1"      # for working on the pop-up: show it on every page load
 

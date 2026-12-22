@@ -917,11 +917,11 @@ def _draw_layer(job, clip, progress=lambda p: None):
     text = " ".join(w["w"] for w in ws)
     script = render.script_of(text) if text and hasattr(render, "script_of") else ""
     tf = clip.get("trans_for") or []
-    if tf[-1:] in (["ur"], ["hi"]):
+    if tf[-1:] and tf[-1] in brain.OWN_SCRIPT:
         script = tf[-1]
     else:
         ws = roman.words(ws)
-        script = "" if script in ("hi", "ur") else script
+        script = "" if script in brain.OWN_SCRIPT else script
     s0 = clip["start"]
     clip["layers"] = {"file": raw_f.name, "key": layer_key(clip), "hook_y": out.get("hook_y"), "cap_y": out.get("cap_y"), "script": script,
                       "words": [{"w": w["w"], "s": round(max(0.0, w["s"] - s0), 3), "e": round(w["e"] - s0, 3)} for w in ws]}
@@ -1138,9 +1138,10 @@ def _render_one(job, clip, words):
         who0 = creators.get(job["creator"]) if job.get("creator") else None
         tl = ((who0 or {}).get("cap_lang") if job.get("kind") == "live" else (job.get("options") or {}).get("cap_lang")) or ""
         spoken = ((heard or {}).get("lang") or job.get("lang") or "").split("-")[0]
-        # Hindi or Urdu speech already comes out in Roman letters (Hinglish): nothing to do for Hinglish, and the
-        # words are written again in their own script for Urdu or Hindi
-        if tl and raw and not (tl == "rom" and spoken in ("hi", "ur")) and (spoken != tl or tl in ("hi", "ur")):
+        # Hindi, Urdu or Punjabi speech already comes out in Roman letters: nothing to do when those are picked, and
+        # the words are written again in their own script for Urdu, Hindi or Punjabi
+        said_so = (tl == "rom" and spoken in ("hi", "ur")) or (tl == "rpa" and spoken == "pa")
+        if tl and raw and not said_so and (spoken != tl or tl in brain.OWN_SCRIPT):
             tkey = span + [tl]
             if clip.get("trans_for") == tkey and clip.get("trans_words"):
                 raw = clip["trans_words"]
@@ -1165,7 +1166,7 @@ def _render_one(job, clip, words):
                     pass
         # the last word on it: whatever was said, nothing is drawn in Hindi or Urdu script
         # (Urdu or Hindi asked for in their own script: drawn in it; any other language: never Hindi or Urdu script)
-        if tl in ("hi", "ur"):
+        if tl in brain.OWN_SCRIPT:
             script = tl if raw and clip.get("trans_for") == span + [tl] else ""
         elif tl == "vi":   # captions picked in Vietnamese: the Vietnamese font, when the captions really are Vietnamese
             script = "vi" if raw and (spoken == "vi" or clip.get("trans_for") == span + [tl]) else ""

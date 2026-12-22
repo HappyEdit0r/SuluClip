@@ -48,6 +48,8 @@ are there, and only then offer to delete the old folder. Never delete anything w
 | `studio/media.py` | Downloading (yt-dlp), probing, audio |
 | `studio/auth.py`, `studio/account.py`, `studio/admin.py` | Sign-in, deleting things, the admin dashboard |
 | `studio/db.py` | Database tables (SQLAlchemy core; SQLite or PostgreSQL) |
+| `studio/updates.py`, `studio/apply_update.py` | Finding and installing new versions: with git, or with a new setup file (Windows) |
+| `SuluClip.bat`, `start.py`, `installer/` | The Windows starter, first-time setup, and what builds SuluClip-Setup.exe |
 | `web/index.html` | The whole signed-in app, one file, no build step |
 
 ## Rules worth knowing
@@ -70,7 +72,9 @@ are there, and only then offer to delete the old folder. Never delete anything w
   step cannot open paths longer than 260 characters on Windows.
 - **Secrets** are read from the environment or from files named by `*_FILE` settings. Never write a key, a real
   address or a personal path into a tracked file.
-- **What's new**: for a release people will notice, rewrite `WN` in `web/index.html` (a short title and one plain
+- **Caption languages**: `CAP_LANGS`, `OWN_SCRIPT` and `ROMAN_SPOKEN` in `studio/brain.py`; a language with its own letters also needs a
+  font in `render.SCRIPT_FONTS` and, for Roman letters, a speller in `studio/roman.py`.
+- **What's new**: write it in `CHANGELOG.md` (the release takes its notes from there). For a release people will notice, rewrite `WN` in `web/index.html` (a short title and one plain
   line each, with a small drawing from `WN_ART`), and set the same date in `WN_VER` and `config.RELEASE`. Everyone then
   sees it once, and the "SuluClip is updated" banner's See what's new opens it.
 - **Pages** are plain HTML, CSS and JavaScript. Keep the existing palette, no shadows, and hover states that

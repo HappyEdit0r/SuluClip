@@ -37,6 +37,7 @@ VIAddVersionKey "LegalCopyright" "MIT License. Based on PeakCut (MIT)."
   RMDir /r "$INSTDIR\deploy"
   RMDir /r "$INSTDIR\skills"
   RMDir /r "$INSTDIR\tools"
+  RMDir /r "$INSTDIR\docs"
 !macroend
 
 Function Launch
@@ -68,6 +69,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\__pycache__"
   Delete "$INSTDIR\*.md"
   Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\Dockerfile"
   Delete "$INSTDIR\docker-compose.yml"
   Delete "$INSTDIR\requirements.txt"

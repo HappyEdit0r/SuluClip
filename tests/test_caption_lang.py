@@ -53,6 +53,18 @@ check("Urdu captions are drawn with an Urdu font, a whole line at a time",
       "Noto Sans Arabic ExtraBold" in ass and "یار {\c&H00F0FF&}یہ" in ass and "\pos(540," in ass, ass[-400:])
 hw = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("यार यह क्या है".split())]
 check("Hindi captions are drawn with a Devanagari font", "Poppins ExtraBold" in render.build_ass(hw, 0, 3, "", "bounce", [], 400, 1400, script="hi"))
+pw = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("ਓਏ ਇਹ ਕੀ ਹੋ ਗਿਆ".split())]
+ass = render.build_ass(pw, 0, 3, "ਇਹ ਸੱਚੀ ਹੋ ਗਿਆ", "bounce", [], 400, 1400, script="pa")
+check("Punjabi captions and heading are drawn with a Gurmukhi font", ",Mukta Mahee ExtraBold," in ass and "\\fnMukta Mahee ExtraBold" in ass)
+brain.translate_captions(said, "pa")
+check("Punjabi is asked for in Gurmukhi, and as Punjabi rather than Hindi", "Gurmukhi script, never in Roman" in reply["prompt"] and "not Hindi" in reply["prompt"])
+brain.translate_captions(said, "rpa")
+check("...or in Roman letters", "way people type Punjabi" in reply["prompt"] and "never in Gurmukhi" in reply["prompt"])
+check("spoken Punjabi keeps its own words, not turned into English", not brain.needs_translation("pa"))
+from studio import roman   # noqa: E402
+check("Punjabi in Roman letters reads the way people type it", roman.to_roman("ਪੱਕਾ ਮੁੰਡਾ ਜਿੱਤ ਗਿਆ") == "pakka munda jitt gia" and
+      roman.to_roman("ਸ਼ੇਰ ਜ਼ਿੰਦਗੀ ਮੈਨੂੰ") == "sher zindagi mainu", roman.to_roman("ਪੱਕਾ ਮੁੰਡਾ ਜਿੱਤ ਗਿਆ ਸ਼ੇਰ ਜ਼ਿੰਦਗੀ ਮੈਨੂੰ"))
+check("...and no Gurmukhi letter is ever left over", not roman.needs_roman(roman.to_roman("".join(chr(c) + " " for c in range(0xA00, 0xA80)))))
 vw = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("anh em đã thắng rồi đấy".split())]
 check("Vietnamese captions are drawn with a font that has the Vietnamese letters", "Be Vietnam Pro Bold" in render.build_ass(vw, 0, 3, "", "bounce", [], 400, 1400, script="vi"))
 check("a heading with a single Vietnamese-only letter is drawn in the Vietnamese font too",

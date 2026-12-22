@@ -1,5 +1,8 @@
 """What SuluClip.bat runs: finish setting SuluClip up if needed, then open it.
 
+With --update (studio/apply_update.py runs it so, after a new version was put in place) nobody is there to ask: it only
+installs what changed and starts SuluClip in the background, without opening a window.
+
 Runs with the Python in .venv. The first time (and whenever requirements.txt changes) it installs what SuluClip needs,
 offers to install ffmpeg, and makes the desktop icon. After that it goes straight to opening the dashboard."""
 import hashlib
@@ -74,7 +77,21 @@ def icon() -> None:
         say(f"The desktop icon couldn't be made ({e}). You can make it later in Settings, App.")
 
 
+def update() -> int:
+    os.chdir(ROOT)
+    if not ready():
+        if not install():
+            return 1
+        icon()
+        DONE.write_text(wanted(), encoding="utf-8")
+    from studio import config, launch
+    launch._start(config.PORT)
+    return 0
+
+
 def main() -> int:
+    if "--update" in sys.argv[1:]:
+        return update()
     os.chdir(ROOT)
     if not (3, 11) <= sys.version_info[:2] <= (3, 13):
         say(f"SuluClip needs Python 3.11, 3.12 or 3.13. This is {sys.version.split()[0]}.")
