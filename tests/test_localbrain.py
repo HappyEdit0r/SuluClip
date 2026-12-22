@@ -91,5 +91,19 @@ check("another mode is measured on its own", engine.measured(), {})
 engine.choose_hardware(again=False)
 check("and may use the card", engine.uses_gpu("balanced"), True)
 check("the first one's answer stays", engine.uses_gpu("quality"), False)
+check("an hour of video, in minutes", (engine.hour_minutes("quality"), engine.hour_minutes("balanced"), engine.hour_minutes("fast")), (24, 3, None))
+from studio import load  # noqa: E402
+free = [12.0]
+load.numbers = lambda: {"cpu": 0, "ram_used": 25.8 - free[0], "ram_total": 25.8}
+engine.model_ready = lambda m="": True
+check("enough memory: the mode chosen", engine.that_fits("quality"), "quality")
+free[0] = 7.0
+check("not enough: a lighter one", engine.that_fits("quality"), "balanced")
+free[0] = 2.5
+try:
+    engine.that_fits("quality")
+    check("nearly none: it says so instead of freezing the computer", False)
+except RuntimeError as e:
+    check("nearly none: it says so instead of freezing the computer", "enough free memory" in str(e))
 print("\nAll good." if not bad else f"\n{len(bad)} failed.")
 sys.exit(bool(bad))

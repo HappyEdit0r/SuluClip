@@ -52,20 +52,20 @@ RUNTIMES = {
     "linux": (_LLAMA + "ubuntu-x64.tar.gz", "a0a13d30a81bd6ed7d801f11567c6768a4b91eed237ea513b6cebabbf3520a46", 23),
 }
 _HF = "https://huggingface.co/"
-# One per mode. "ram": gigabytes it wants free when nothing of it fits on the graphics card.
+# One per mode.
 MODELS = {
     "fast": {"id": "qwen3.5-2b", "label": "Qwen 3.5 2B", "file": "Qwen3.5-2B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
              "sha": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", "mb": 1280,
-             "ram": 3, "about": "About three times quicker, for English. It gets titles wrong in Punjabi and Hindi."},
+             "about": "About three times quicker, for English. It gets titles wrong in Punjabi and Hindi."},
     "balanced": {"id": "qwen3.5-4b", "label": "Qwen 3.5 4B", "file": "Qwen3.5-4B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
              "sha": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "mb": 2740,
-                 "ram": 5, "about": "The best choice for most laptops, and for Punjabi and Hindi."},
+             "about": "The best choice for most laptops, and for Punjabi and Hindi."},
     "quality": {"id": "qwen3.5-9b", "label": "Qwen 3.5 9B", "file": "Qwen3.5-9B-Q4_K_M.gguf",
              "url": _HF + "unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
              "sha": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "mb": 5680,
-                "ram": 9, "about": "The largest. Much slower on a 4 GB graphics card."},
+             "about": "The largest. Much slower on a 4 GB graphics card."},
 }
 LICENCE = "Apache 2.0"
 MODES = tuple(MODELS)
@@ -76,7 +76,7 @@ WAIT = 60                   # seconds of silence from a download before giving u
 
 _lock = threading.RLock()                 # starting and stopping
 _job_lock = threading.Lock()              # one setup, repair or download at a time
-_run = {"proc": None, "port": 0, "token": "", "model": "", "used": 0.0, "busy": 0, "wanted": False, "crashes": [], "error": "",
+_run = {"proc": None, "port": 0, "token": "", "model": "", "instead_of": "", "used": 0.0, "busy": 0, "wanted": False, "crashes": [], "error": "",
         "speed": 0.0, "read": 0.0, "answers": 0, "where": ""}
 work = {"doing": "", "percent": 0, "error": "", "of": ""}                # what setup is doing now, for the page
 
@@ -398,15 +398,41 @@ def _command(m: str, port: int, token_file: Path, gpu: bool) -> list:
             *(["--fit", "on", "--fit-target", "600"] if gpu else ["--device", "none", "-ngl", "0"])]
 
 
+LEAVE = 2.0                  # gigabytes of memory that stay free for Windows and everything else
+
+
+def memory_needed(m: str, gpu: bool) -> float:
+    """Gigabytes of ordinary memory a model takes, as measured: on the processor 1.6 times its file (it is laid out anew to
+    be quicker), with the graphics card about its file."""
+    return MODELS[m]["mb"] / 1000 * (1.15 if gpu else 1.6)
+
+
+def that_fits(m: str) -> str:
+    """This mode, or a lighter one that is here, whichever leaves the computer room to work. A computer without any memory
+    left stands still, and takes everything open with it."""
+    from . import load
+    n = load.numbers()
+    if not n["ram_total"]:
+        return m
+    free = n["ram_total"] - n["ram_used"]
+    for x in [k for k in ("quality", "balanced", "fast") if k == m or MODELS[k]["mb"] < MODELS[m]["mb"]]:
+        if (x == m or model_ready(x)) and memory_needed(x, uses_gpu(x)) + LEAVE <= free:
+            return x
+    raise RuntimeError(f"There isn't enough free memory for {MODELS[m]['label']}: it needs about {memory_needed(m, uses_gpu(m)) + LEAVE:.0f} GB, and "
+                       f"{free:.0f} GB is free. Close some programs, or choose a lighter mode on the AI page.")
+
+
 def start(m: str = "", gpu: bool | None = None) -> None:
     """Start it if it isn't running (or runs another model), and wait until it answers."""
     with _lock:
         m = m or _usable_mode()
         if not m or not runtime_ready():
             raise RuntimeError("SULU AI Engine isn't set up yet. Open the AI page and press Set up.")
-        if _alive() and _run["model"] == m and gpu is None and _answers():
+        if _alive() and gpu is None and m in (_run["model"], _run["instead_of"]) and _answers():
             return
         stop(wanted=True)
+        asked, m = m, that_fits(m) if gpu is None else m
+        _run["instead_of"] = asked if asked != m else ""
         gpu = uses_gpu(m) if gpu is None else gpu
         folder().mkdir(parents=True, exist_ok=True)
         if clear_leftover():
@@ -579,6 +605,15 @@ def measured(m: str = "") -> dict:
 
 def uses_gpu(m: str = "") -> bool:
     return measured(m).get("use", True) is not False
+
+
+def hour_minutes(m: str = "") -> int | None:
+    """About how many minutes the engine needs to find the clips in an hour of video, from what was measured here."""
+    b = measured(m)
+    way = b.get("gpu" if b.get("use") else "cpu") if b else None
+    if not way or not way.get("ok"):
+        return None
+    return max(1, round((30000 / max(way["read"], 0.1) + 10 * USUAL_OUT / max(way["speed"], 0.1)) / 60))
 
 
 def _keep(m: str, **kw) -> dict:
@@ -767,7 +802,8 @@ def status() -> dict:
     disk = shutil.disk_usage(config.DATA_DIR)
     return {"supported": supported(), "local_only": local_only(), "installed": installed(), "running": running,
             "busy": _run["busy"] > 0, "mode": m, "using": _run["model"] if running else "", "where": _run["where"],
-            "gpu_on": uses_gpu(), "why": measured().get("why") or "", "error": _run["error"],
+            "gpu_on": uses_gpu(), "why": measured().get("why") or "", "hour": hour_minutes(),
+            "lighter": MODELS[_run["model"]]["label"] if running and _run["instead_of"] and _run["model"] else "", "error": _run["error"],
             "setup": dict(work), "build": BUILD, "speed": _run["speed"], "read": _run["read"], "answers": _run["answers"],
             "autostart": shortcut.autostart(), "bench": measured() or None, "idle_minutes": IDLE // 60,
             "modes": [{"mode": k, "model": d["label"], "mb": d["mb"], "ready": model_ready(k), "licence": LICENCE, "about": d["about"]}

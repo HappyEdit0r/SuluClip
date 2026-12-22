@@ -6366,8 +6366,10 @@ function engDraw() {
   if (job) job.innerHTML = busy ? `<p class="help" style="margin:0">${esc(e.setup.doing)}${e.setup.of ? `, ${esc(e.setup.of)}` : ""}${e.setup.percent ? ` (${e.setup.percent}%)` : ""}</p><div class="bar" style="margin:6px 0 14px"><i style="width:${e.setup.percent}%"></i></div>` : "";
   const m = e.machine, g = m.gpu, none = "Can't be read here", v = e.videos;
   const rows = [
+    ...(e.lighter ? [["Used now", `${e.lighter}, because there isn't enough free memory for the mode you chose`]] : []),
     ["Runs on", !e.installed ? "Not set up yet" : !e.bench ? "Tested during setup" : e.gpu_on ? `Graphics card${g ? `, ${g.name}` : ""}` : `Processor${e.why ? `. ${e.why}` : ""}`],
     ["Speed", e.speed ? `Reads ${e.read}, writes ${e.speed} tokens a second` : e.bench ? (x => `Reads ${x.read}, writes ${x.speed} tokens a second when it was set up`)(e.gpu_on ? e.bench.gpu : e.bench.cpu) : "Measured during setup"],
+    ["An hour of video", e.hour ? `About ${e.hour} minutes to find its clips${e.hour > 25 && e.mode === "quality" ? ". Balanced is quicker." : ""}` : "Known after setup"],
     ["Videos", `${v.working} being made, ${v.waiting} waiting, ${v.done} finished`],
     ["Processor", `${m.cpu}% in use`],
     ["Memory", m.ram_total ? `${m.ram_used} of ${m.ram_total} GB in use` : none],
