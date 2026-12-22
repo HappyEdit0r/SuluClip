@@ -251,7 +251,8 @@ def _tidy(c, s, e, game=None):
     """Whatever the AI answered, only this shape ever leaves here: clamped numbers, short link-free text."""
     cat = str(c.get("category", "other")).lower()
     tags = c.get("hashtags") if isinstance(c.get("hashtags"), list) else []
-    tags = [re.sub(r"\W", "", str(h))[:30] for h in tags if isinstance(h, (str, int))]
+    # (in Roman letters first, like the title: taking the signs out of a Hindi or Punjabi word would leave a broken one)
+    tags = [re.sub(r"\W", "", roman.to_roman(str(h)))[:30] for h in tags if isinstance(h, (str, int))]
     # The tags of the game are put on every post, whatever the AI wrote: people search for the game.
     for t in games.tags_of(game):
         t = re.sub(r"\W", "", str(t or ""))[:30]     # a tag with a space in it is not a hashtag

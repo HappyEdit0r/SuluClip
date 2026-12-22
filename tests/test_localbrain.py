@@ -105,5 +105,8 @@ try:
     check("nearly none: it says so instead of freezing the computer", False)
 except RuntimeError as e:
     check("nearly none: it says so instead of freezing the computer", "enough free memory" in str(e))
+c = brain._tidy({"hashtags": ["ਖ਼ਤਰਨਾਕ", "दादी", "gaming fun", "Привет"], "title": "x"}, 0, 1)
+check("hashtags in plain letters, whole", (all(t.isascii() for t in c["hashtags"][:3]), min(map(len, c["hashtags"])) > 3, c["hashtags"][2:]), (True, True, ["gamingfun", "Привет"]))
+check("plain letters are only forced for those three", ("pattern" in localbrain._write_shape("pa")["properties"]["title"], "pattern" in localbrain._write_shape("")["properties"]["title"]), (True, False))
 print("\nAll good." if not bad else f"\n{len(bad)} failed.")
 sys.exit(bool(bad))

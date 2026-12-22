@@ -713,8 +713,12 @@ def usual_seconds(read: float, write: float) -> float:
 def _try(gpu: bool) -> dict:
     """Start it this way and ask something with a known answer, after a long text to read: a card or driver that computes
     nonsense is found out here, and the speeds are those of real work."""
+    from . import load
     try:
         stop()
+        n, m = load.numbers(), _usable_mode()
+        if n["ram_total"] and m and memory_needed(m, gpu) + 1 > n["ram_total"] - n["ram_used"]:
+            return {"ok": False, "speed": 0.0, "read": 0.0, "usual": 0, "why": "There wasn't enough free memory for it. Close some programs, then press Repair."}
         start(gpu=gpu)
         began = time.time()
         out, t = ask_raw(_PADDING * 55 + _CHECK, _CHECK_SHAPE)
