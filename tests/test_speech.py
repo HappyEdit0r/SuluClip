@@ -63,12 +63,16 @@ class Answer(io.BytesIO):
 
 def fake_open(url, timeout=None, context=None):
     downloads.append(url)
+    if url in FILES:
+        return Answer(FILES[url])
     lang = next(k for k, m in fetch_model.MODELS.items() if m[2] == url)
     return Answer(ARCHIVES[lang] + (b"changed" if lang in tampered else b""))
 
 
+FILES = {}      # address -> what is there, for models that are plain files
 # ---- the list of models, and where Arabic comes from
-check("English, Arabic and Russian are known", sorted(fetch_model.MODELS), ["ar", "en", "ru"])
+check("the languages SuluClip knows", list(fetch_model.MODELS), ["en", "pa", "hi", "ur", "ar", "ru"])
+check("the language finder is not a language", (fetch_model.known("auto"), "auto" in c.get("/api/status").json()["speech"]), (False, False))
 check("Arabic is downloaded from its own address, not English's", fetch_model.MODELS["ar"][2] != fetch_model.MODELS["en"][2], True)
 check("Arabic's address names one fixed version of the file, not the latest",
       fetch_model.MODELS["ar"][2], lambda u: "/resolve/main/" not in u and re.search(r"/resolve/[0-9a-f]{40}/", u))
@@ -101,8 +105,8 @@ check("...and so does loading the model for transcribing", ("Speech models" in s
 
 # ---- the routes: list, download, remove
 r = c.get("/api/speech").json()["models"]
-check("the page lists both languages with their size", [(m["lang"], m["state"], m["size_mb"] > 0) for m in r],
-      [("en", "missing", True), ("ar", "missing", True), ("ru", "missing", True)])
+check("the page lists every language with its size, and the finder", [(m["lang"], m["state"], m["size_mb"] > 0, m["finder"]) for m in r],
+      [(k, "missing", True, k == "auto") for k in ("en", "pa", "hi", "ur", "ar", "ru", "auto")])
 check("an unknown language is refused", c.post("/api/speech/xx", headers=ORIGIN).status_code, 400)
 check("another website cannot start a download", c.post("/api/speech/ar", headers={"Origin": "https://evil.example"}).status_code, 403)
 check("...and nothing was downloaded", downloads, [])
@@ -137,7 +141,43 @@ check("a model in use is not removed", (c.delete("/api/speech/ar", headers=ORIGI
 transcribe._pool("ar").made -= 1
 check("Arabic can be removed when nothing uses it", (c.delete("/api/speech/ar", headers=ORIGIN).status_code, fetch_model.folder("ar").exists()), (200, False))
 
+# ---- Punjabi, Hindi and Urdu come as two plain files, each checked
+for k in ("pa", "hi", "ur"):
+    m, w = fetch_model.MODELS[k], fetch_model.WORD_LISTS[k]
+    check(f"{fetch_model.label(k)}: one fixed version of both files, with their fingerprints",
+          all("/resolve/main/" not in u and re.search(r"/resolve/[0-9a-f]{40}/", u) and re.fullmatch(r"[0-9a-f]{64}", h) for u, h in ((m[2], m[5]), w)))
+real_pa, real_list = fetch_model.MODELS["pa"], fetch_model.WORD_LISTS["pa"]
+sha = lambda b: hashlib.sha256(b).hexdigest()                                       # noqa: E731
+fetch_model.MODELS["pa"], fetch_model.WORD_LISTS["pa"] = real_pa[:5] + (sha(b"model"),), (real_list[0], sha(b"words"))
+FILES.update({real_pa[2]: b"model", real_list[0]: b"changed"})
+try:
+    fetch_model.ensure("pa")
+    said = ""
+except RuntimeError as e:
+    said = str(e)
+check("a changed word list is refused, and nothing is kept", ("not the one it expects" in said, fetch_model.ready("pa"), fetch_model.folder("pa").exists()), (True, False, False))
+FILES[real_list[0]] = b"words"
+fetch_model.ensure("pa")
+check("Punjabi arrives whole, in its own folder", (fetch_model.ready("pa"), sorted(p.name for p in fetch_model.folder("pa").iterdir())),
+      (True, ["model.int8.onnx", "tokens.txt"]))
+check("...nothing is left over", sorted(p.name for p in config.MODELS_DIR.iterdir()), [real_pa[1]])
+made = {}
+
+
+class Library:
+    class OfflineRecognizer:
+        from_nemo_ctc = staticmethod(lambda **k: made.update(ctc=k) or "ctc")
+        from_transducer = staticmethod(lambda **k: made.update(transducer=k) or "transducer")
+
+
+real_lib, transcribe._lib["mod"] = transcribe._lib["mod"], Library
+check("...and is loaded as the kind of model it is", (transcribe._new("pa"), Path(made["ctc"]["model"]).name), ("ctc", "model.int8.onnx"))
+transcribe._lib["mod"] = real_lib
+check("it can be removed", (c.delete("/api/speech/pa", headers=ORIGIN).status_code, fetch_model.ready("pa")), (200, False))
+fetch_model.MODELS["pa"], fetch_model.WORD_LISTS["pa"] = real_pa, real_list
+
 # ---- choosing the language
+check("a video or a creator can be left on Auto", (jobs.clean_options({"lang": "auto"}), creators._clean({"lang": "auto"})), ({"lang": "auto"}, {"lang": "auto"}))
 check("a video can be marked as Arabic", jobs.clean_options({"lang": "ar"}), {"lang": "ar"})
 check("an unknown language becomes English", jobs.clean_options({"lang": "xx"}), {"lang": "en"})
 check("videos are English unless chosen", jobs.DEFAULTS["lang"], "en")

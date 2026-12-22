@@ -1,0 +1,20 @@
+# The speech models, downloaded and tried on real speech. Runs when their code changes, or by hand.
+name: Speech models
+on:
+  push:
+    branches: [main]
+    paths: ["studio/fetch_model.py", "studio/spoken.py", "studio/transcribe.py", "tests/speech_check.py", ".github/workflows/speech.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r requirements.txt
+      - run: python tests/speech_check.py

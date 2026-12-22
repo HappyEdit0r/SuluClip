@@ -1007,13 +1007,14 @@ class Session:
     CLIP_WORDS = re.compile(r"\bclip(\s+(it|that|this))?\b", re.I)
     # The same in Russian: only words that ask for a clip. "клип" on its own is left out: it is also a music video.
     CLIP_WORDS_RU = {"клипни", "клипните", "клипаните", "клипайте", "заклипай", "заклипайте", "клипаем"}
+    CLIP_WORDS_INDIC = {"ਕਲਿੱਪ", "ਕਲਿਪ", "क्लिप", "کلپ"}      # "clip" as the Punjabi, Hindi and Urdu models write it
     SAID_BEFORE, SAID_AFTER, SAID_GAP = 60, 15, 45
 
     @classmethod
     def asks_for_clip(cls, word: str) -> bool:
         """Is this one word someone asking for a clip ("clip", "clip it", "клипни", "заклипайте"...)?"""
         low = (word or "").lower().replace("ё", "е")
-        return bool(cls.CLIP_WORDS.search(re.sub(r"[^a-z' ]", "", low))) or re.sub(r"[^а-я]", "", low) in cls.CLIP_WORDS_RU
+        return bool(cls.CLIP_WORDS.search(re.sub(r"[^a-z' ]", "", low))) or low in cls.CLIP_WORDS_INDIC or re.sub(r"[^а-я]", "", low) in cls.CLIP_WORDS_RU
 
     def _triggers(self, new_words):
         """Built in: when someone says "clip" ("clip it", "clip that", or in Russian "клипни", "заклипайте"...), the
@@ -1519,7 +1520,8 @@ def start_session(creator: dict, url=None) -> dict:
     if active_for(creator["id"]):
         raise ValueError("This creator is already being recorded.")
     from . import fetch_model, tools
-    lang = creator.get("lang") if fetch_model.known(creator.get("lang")) else fetch_model.DEFAULT
+    lang = creators.speaks(creator)          # on Auto: what their last video was found to be in
+    lang = lang if fetch_model.known(lang) else fetch_model.DEFAULT
     if lang == fetch_model.DEFAULT and not transcribe.model_ready() and not transcribe.REMOTE:
         raise ValueError("Recording isn't possible on this server yet: its speech model is missing.")
     if not media.site_allowed(url):
