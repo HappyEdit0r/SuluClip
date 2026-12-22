@@ -118,7 +118,8 @@ def find(audio: np.ndarray, get=None) -> str:
     said = vote(_guess(pieces))
     if said != "indic":
         return said
-    lang = next((x for x in ("pa", "hi") if fetch_model.ready(x)), "") or ("pa" if have("pa") else "")
+    # The Punjabi model tells them apart best by far; the Hindi one only stands in where nothing may be downloaded
+    lang = "pa" if have("pa") else "hi" if fetch_model.ready("hi") else ""
     if not lang:
         return ""
     text = ""

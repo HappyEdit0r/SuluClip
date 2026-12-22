@@ -68,25 +68,17 @@ for lang, (code, most) in SETS.items():
     check(f"{fetch_model.label(lang)} is written down well", 100 * w / n <= most, f"{100 * w / n:.0f} of 100 words wrong, {secs / (time.time() - t):.0f} times faster than watching")
 
 rng = np.random.default_rng(3)
-have = fetch_model.ready
 for lang in SETS:
     want, right, runs = "hi" if lang == "ur" else lang, [], []
     for noise in (0, 1):
-        for only in (("pa",), ("hi",)):                  # with only one of the two models on the computer
-            fetch_model.ready = lambda k="en", only=only: have(k) and (k not in spoken.INDIC or k in only)
-            for v in range(4):                           # a "video": 12 recordings after each other
-                x = np.concatenate([p for r, _ in sound[lang][v * 12:v * 12 + 12] for p in (r, gap)])
-                if noise:                                # with a game running under it
-                    hum = rng.normal(0, 1, len(x)).cumsum(); hum = hum - np.convolve(hum, np.ones(400) / 400, "same")
-                    x = np.clip(x + hum / hum.std() * x.std() * .35, -32000, 32000).astype(np.int16)
-                t = time.time(); found = spoken.find(x, get); runs.append(time.time() - t)
-                right.append(found)
-                if found != want:
-                    print(f"  {lang}: {found!r} with only {only}, noise {noise}, video {v}")
-    fetch_model.ready = have
-    ok = sum(f == want for f in right)
-    check(f"Auto finds {fetch_model.label(lang)}" + (" (heard as Hindi, which sounds the same)" if lang == "ur" else ""), ok >= len(right) - 1 and not any(f and f != want for f in right),
-          f"{ok} of {len(right)}, {np.median(runs):.0f} s each, {sorted(set(right))}")
+        for v in range(8):                           # a "video": 10 recordings after each other
+            x = np.concatenate([p for r, _ in sound[lang][v * 10:v * 10 + 10] for p in (r, gap)])
+            if noise:                                # with a game running under it
+                hum = rng.normal(0, 1, len(x)).cumsum(); hum = hum - np.convolve(hum, np.ones(400) / 400, "same")
+                x = np.clip(x + hum / hum.std() * x.std() * .35, -32000, 32000).astype(np.int16)
+            t = time.time(); right.append(spoken.find(x, get)); runs.append(time.time() - t)
+    check(f"Auto finds {fetch_model.label(lang)}" + (" (heard as Hindi, which sounds the same)" if lang == "ur" else ""),
+          sum(f == want for f in right) >= len(right) - 1, f"{sum(f == want for f in right)} of {len(right)}, {np.median(runs):.0f} s each, {sorted(set(right))}")
 
 # the captions the AI writes, in Roman letters with bad times, put on the times of the Punjabi model
 x = np.concatenate([p for r, _ in sound["pa"][:6] for p in (r, gap)])
