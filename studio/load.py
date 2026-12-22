@@ -86,6 +86,34 @@ def _ram_free_gb() -> float:
     return 99.0
 
 
+_ram_total = 0.0
+
+
+def _ram_total_gb() -> float:
+    """All the memory in this machine (it doesn't change, so it is looked up once)."""
+    global _ram_total
+    if not _ram_total:
+        if os.name == "nt":
+            import ctypes
+            kb = ctypes.c_ulonglong()
+            ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb))
+            _ram_total = kb.value * 1024 / 1e9
+        else:
+            _ram_total = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1e9
+    return _ram_total
+
+
+def numbers() -> dict:
+    """Processor and memory as the AI page shows them. Memory is None on a system that doesn't say how much it has."""
+    start()
+    try:
+        total = _ram_total_gb()
+        used = max(0.0, total - _ram_free_gb())
+    except Exception:  # noqa: BLE001
+        total = used = 0.0
+    return {"cpu": _state["cpu"], "ram_used": round(used, 1) if total else None, "ram_total": round(total, 1) if total else None}
+
+
 def _watch():
     try:
         last = _cpu_times()

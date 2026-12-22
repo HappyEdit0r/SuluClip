@@ -27,6 +27,7 @@ def main() -> int:
            "SULUCLIP_SMTP_HOST": "", "SULUCLIP_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
            "SULUCLIP_AI_KEY": "", "SULUCLIP_AI_KEY_FILE": "", "SULUCLIP_AI_MODELS": "",
+           "SULUCLIP_LOCAL_ONLY": "0",     # most tests talk to a stand-in outside service; tests/test_engine.py covers Local only
            "SULUCLIP_UPLOAD_PART_MB": "5", "SULUCLIP_MAX_UPLOAD_MB": "64"}
     log = data / "server.log"
     failed = []
@@ -57,6 +58,7 @@ def main() -> int:
                 ("hashtags made without an AI", ["tests/test_hashtags.py"]),
                 ("big uploads in pieces", ["tests/test_upload_parts.py", BASE]),
                 ("AI services", ["tests/test_ai.py"]),
+                ("SULU AI Engine and Local only", ["tests/test_engine.py"]),
                 ("the frame that follows the speaker", ["tests/test_track.py"]),
                 ("AI model lists and Save-and-test failures", ["tests/test_ai_catalog.py"]),
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),

@@ -3171,10 +3171,10 @@ function aiCard() {
   const k = S.status.ai; if (!k) return "";
   return `<div class="card ai-home"><h2>AI</h2>
     <div class="ai-big">${k.ready ? esc(k.provider || "Ready") : "Not set up"}</div>
-    <p class="ai-sub">${k.ready ? esc(k.model || "") : "SuluClip needs a working AI key to make clips."}</p>
+    <p class="ai-sub">${k.ready ? esc(k.model || "") : (k.local_only ? "Set up SULU AI Engine to make clips." : "SuluClip needs a working AI key to make clips.")}</p>
     <div class="ai-stats"><div><b>${(k.today_calls || 0).toLocaleString()}</b><span>AI calls today</span></div>
       <div><b>${fmtK(k.today_tokens)}</b><span>Tokens today</span></div></div>
-    <div class="row">${!k.ready && S.status.user?.is_admin ? `<button class="btn primary" data-act="go" data-v="usage">${ic("plus")}Add AI key</button>` : ""}<button class="btn" data-act="go" data-v="usage">View usage ${ic("arrowr")}</button></div></div>`;
+    <div class="row">${!k.ready && S.status.user?.is_admin ? `<button class="btn primary" data-act="go" data-v="usage">${k.local_only ? "Set up" : `${ic("plus")}Add AI key`}</button>` : ""}<button class="btn" data-act="go" data-v="usage">View usage ${ic("arrowr")}</button></div></div>`;
 }
 const PLAT = {
   youtube: {name: "YouTube", bg: "#FF0000", fg: "#fff", hint: "https://www.youtube.com/@name",
@@ -3565,7 +3565,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   const aiBar = !toolBar && S.status.ai?.problem && me?.is_admin && S.view !== "usage" ? `<div class="vb" role="status">${ic("warn")}<span><b>The AI isn't answering.</b> ${esc(S.status.ai.problem)} SuluClip can't pick clips until this is fixed.</span><button class="btn sm primary" data-act="go" data-v="usage">Open AI</button></div>` : "";
   const diskBar = !toolBar && S.status.disk_full && S.view !== "settings" ? `<div class="vb" role="alert">${ic("warn")}<span><b>The drive SuluClip saves to is almost full, so it can't take new videos.</b> Free up space on it, or move SuluClip's folder to a bigger drive.</span>${me?.is_admin ? `<button class="btn sm primary" data-act="go" data-v="settings" data-tab="storage">Open Storage</button>` : ""}</div>` : "";
   put($("#vbanner"), toolBar ? toolBar : diskBar ? diskBar : aiBar ? aiBar : upBar ? upBar : me && me.verified === false ? `<div class="vb" role="status">${ic("warn")}<span>Confirm your email to start clipping. We sent a link to <b>${esc(me.email)}</b>.</span><button class="btn sm" data-act="resendverify">Send a new link</button></div>`
-    : kk && kk.ready === false && S.view !== "usage" ? `<div class="vb" role="status">${ic("bulb")}<span>${me?.is_admin ? "Add your AI key. SuluClip can't make clips or record until you do." : "The AI isn't set up on this server yet, so no clips can be made."}</span>${me?.is_admin && S.view !== "settings" ? `<button class="btn sm primary" data-act="go" data-v="usage">${ic("plus")}Add AI key</button>` : ""}</div>` : "");
+    : kk && kk.ready === false && S.view !== "usage" ? `<div class="vb" role="status">${ic("bulb")}<span>${me?.is_admin ? (kk.local_only ? "Set up SULU AI Engine. It's free, and SuluClip can't make clips until you do." : "Add your AI key. SuluClip can't make clips or record until you do.") : "The AI isn't set up on this server yet, so no clips can be made."}</span>${me?.is_admin && S.view !== "settings" ? `<button class="btn sm primary" data-act="go" data-v="usage">${kk.local_only ? "Set up" : `${ic("plus")}Add AI key`}</button>` : ""}</div>` : "");
   put($("#tpic"), pic); $("#tpic").classList.toggle("live", !!(c && (c.live_job || liveOn(c).length)));
   put($("#utabs"), tabs); moveInd(); $(".topbar").classList.toggle("tabbed", !!tabs);
   put($("#title"), `<span>${esc(title)}</span>`); put($("#subtitle"), subHtml ?? esc(sub)); put($("#actions"), act);
@@ -4322,7 +4322,7 @@ function go(v, tab, fromHistory) {
   if (v === "overview") { view.innerHTML = `<div id="homeRise"></div><div id="homeLive"></div><div id="homeCamps"></div><div id="ov"></div>`; loadRising(); drawHomeLive(); loadHomeLive(); drawHomeCamps(); if (!S.cp.rows || Date.now() - (S.cp.at || 0) > 600000) loadCampaigns(); }
   else if (v === "library") view.innerHTML = `<div id="add"></div><div id="jobs"></div>`;
   else if (v === "settings") view.innerHTML = `<div id="sform"></div>`;
-  else if (v === "usage") { view.innerHTML = `<div id="aikey"></div><div id="usage"></div>`; drawAiKey(); loadUsage(); }
+  else if (v === "usage") { view.innerHTML = `<div id="aieng"></div><div id="aikey"></div><div id="usage"></div>`; engLoad(true); drawAiKey(); loadUsage(); }
   else if (v === "styles") view.innerHTML = `<div class="sty-page" id="setbody"><div class="set-load">Loading…</div></div>`;
   else if (S.hub) { view.innerHTML = hubPage(v); if (v === "campaigns") loadMyCamps().then(() => { if (S.hub && S.view === v) view.innerHTML = hubPage(v); }); }
   else if (v === "discover" && S.dzv === "mine") view.innerHTML = myStreamers();
@@ -6319,6 +6319,70 @@ document.addEventListener("drop", e => {
 // Three steps: pick the service, paste the key, pick a model. As soon as a key is pasted (or one is already saved),
 // the service is asked which text models that key can use, and the person picks from that list. Typing a model id is
 // only offered when the service gives no list (a custom or local service) or for a model the list doesn't show.
+// SULU AI Engine: SuluClip's own AI, on this computer. The numbers are measured by the server and read every two seconds;
+// the buttons are only drawn again when something about them changed, so nothing jumps while it is being used.
+let engTimer = 0, engShown = "";
+async function engLoad(fresh) {
+  clearTimeout(engTimer);
+  if (fresh === true) engShown = "";
+  if (!$("#aieng") || !S.status.user?.is_admin) return;
+  const was = S.eng;
+  try { S.eng = await api("/api/engine"); } catch { engTimer = setTimeout(engLoad, 5000); return; }
+  if (!$("#aieng")) return;
+  engDraw();
+  if (was?.setup.doing && !S.eng.setup.doing) { S.status = await api("/api/status"); drawShell(); loadUsage(); }
+  engTimer = setTimeout(engLoad, document.hidden ? 10000 : 2000);
+}
+const engGB = mb => (mb / 1000).toFixed(1) + " GB";
+const engName = m => ({fast: "Fast", balanced: "Balanced", quality: "Quality"})[m] || "";
+function engDraw() {
+  const e = S.eng, box = $("#aieng"), busy = !!e.setup.doing, cur = e.modes.find(m => m.mode === e.mode);
+  const look = JSON.stringify([busy, e.installed, e.mode, e.local_only, e.running, e.modes.map(m => m.ready), e.setup.error, e.error, e.supported]);
+  if (look !== engShown) {
+    engShown = look;
+    const state = busy ? `<span class="pill warn">Setting up</span>` : !e.installed ? `<span class="pill warn">Not set up</span>`
+      : e.running ? `<span class="pill ok">${ic("check")}Online</span>` : `<span class="pill ok">${ic("check")}Ready</span>`;
+    box.innerHTML = `<div class="card">
+      <div class="card-head"><div><h2>SULU AI Engine</h2><p class="sub">Your own AI, on this computer. No key, no limits, and your videos stay here.</p></div>${state}</div>
+      ${!e.supported ? `<div class="note">${ic("warn")}<span>This computer can't run it. It needs 64-bit Windows on an Intel or AMD processor.</span></div>` : ""}
+      ${e.setup.error || e.error ? `<div class="note">${ic("warn")}<span>${esc(e.setup.error || e.error)}</span></div>` : ""}
+      <div class="seg" role="group" aria-label="Mode" style="background:var(--muted);margin:0 0 6px">${e.modes.map(m => `<button type="button" data-act="engmode" data-v="${m.mode}" aria-pressed="${m.mode === e.mode}" ${busy ? "disabled" : ""}>${engName(m.mode)}<small>${esc(m.model)}</small></button>`).join("")}</div>
+      <p class="help" style="margin:0 0 14px">${esc(cur.about)} ${cur.ready ? "Downloaded." : `Download: ${engGB(cur.mb)}, once.`}</p>
+      <div id="eng_job"></div>
+      <div class="row" style="margin-bottom:16px">
+        ${busy ? `<button class="btn" data-act="engdo" data-v="stop-setup">Stop</button>`
+          : !cur.ready || !e.installed ? `<button class="btn primary" data-act="engdo" data-v="setup" ${e.supported ? "" : "disabled"}>${e.installed ? `Download ${esc(cur.model)}` : "Set up"}</button>` : ""}
+        ${e.installed && !busy ? `<button class="btn" data-act="engdo" data-v="${e.running ? "restart" : "start"}">${e.running ? "Restart" : "Start now"}</button>
+          ${e.running ? `<button class="btn" data-act="engdo" data-v="stop">Stop</button>` : ""}<button class="btn" data-act="engdo" data-v="repair">Repair</button>` : ""}
+      </div>
+      <label class="sw"><input type="checkbox" data-engonly ${e.local_only ? "checked" : ""}><span>Local only<br><span class="help" style="font-weight:400">Use nothing but this engine. No other AI service is contacted, even if a key is saved.</span></span></label>
+      <dl class="kv" id="eng_live" style="margin-top:16px"></dl>
+      ${e.modes.some(m => m.ready) ? `<p class="help" style="margin:0">Downloaded models: ${e.modes.filter(m => m.ready).map(m => `${esc(m.model)} (${engGB(m.mb)}, ${esc(m.licence)}) <button type="button" class="ai-link" data-act="engdel" data-v="${m.mode}">Remove</button>`).join(", ")}</p>` : ""}
+    </div>`;
+  }
+  const job = $("#eng_job");
+  if (job) job.innerHTML = busy ? `<p class="help" style="margin:0">${esc(e.setup.doing)}${e.setup.of ? `, ${esc(e.setup.of)}` : ""}${e.setup.percent ? ` (${e.setup.percent}%)` : ""}</p><div class="bar" style="margin:6px 0 14px"><i style="width:${e.setup.percent}%"></i></div>` : "";
+  const m = e.machine, g = m.gpu, none = "Can't be read here", v = e.videos;
+  const rows = [
+    ["Runs on", !e.installed ? "Not set up yet" : !e.bench ? "Tested during setup" : e.gpu_on ? `Graphics card${g ? `, ${g.name}` : ""}` : `Processor${e.why ? `. ${e.why}` : ""}`],
+    ["Speed", e.speed ? `${e.speed} tokens a second, last answer` : e.bench ? `${(e.gpu_on ? e.bench.gpu : e.bench.cpu).speed} tokens a second when it was set up` : "Measured during setup"],
+    ["Videos", `${v.working} being made, ${v.waiting} waiting, ${v.done} finished`],
+    ["Processor", `${m.cpu}% in use`],
+    ["Memory", m.ram_total ? `${m.ram_used} of ${m.ram_total} GB in use` : none],
+    ["Graphics card", g ? `${g.use ?? "?"}% in use, ${((g.used || 0) / 1024).toFixed(1)} of ${((g.total || 0) / 1024).toFixed(1)} GB${g.temp ? `, ${g.temp} °C` : ""}` : "No NVIDIA card found"],
+    ["Storage", `${m.engine_gb} GB used by the engine, ${m.disk_free} GB free`],
+    ["Cost of outside AI", e.local_only ? "$0. No limit on use." : "Local only is off, so your AI service may charge you."],
+  ];
+  const live = $("#eng_live");
+  if (live) live.innerHTML = rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(String(b))}</dd></div>`).join("");
+}
+document.addEventListener("change", async e => {
+  if (e.target.dataset?.engonly === undefined) return;
+  const on = e.target.checked;
+  if (!on && !await ask("Use outside AI services?", "What is said in your videos is then sent to the service you choose, and it may charge you.", "Switch off Local only", false)) { e.target.checked = true; return; }
+  try { S.eng = await send("/api/engine", {local_only: on}, "PUT"); } catch (er) { e.target.checked = !on; return toast(er.message, "bad"); }
+  engDraw(); S.status = await api("/api/status"); drawShell(); await drawAiKey(); loadUsage();
+});
 async function drawAiKey() {
   const box = $("#aikey"); if (!box) return;
   if (!S.status.user?.is_admin) { box.innerHTML = ""; return; }
@@ -6326,8 +6390,16 @@ async function drawAiKey() {
   try { k = S.ai = await api("/api/ai"); } catch { return; }
   S.aiF = {provider: k.provider || k.providers[0].id, main: k.models[0] || "", backup: k.models[1] || "", list: null, err: "",
            busy: false, typing: false, gone: "", q: ""};
+  if (k.local_only) return aiOffDraw();
   aiFormDraw();
   aiFind();
+}
+// Local only is on: the outside service stays as it was set up, but isn't used, asked or shown as ready
+function aiOffDraw() {
+  const k = S.ai, name = k.providers.find(x => x.id === k.provider)?.label;
+  $("#aikey").innerHTML = `<div class="card"><div class="card-head"><div><h2>Other AI services</h2>
+    <p class="sub">${k.has_key && name ? `Your ${esc(name)} key is still saved, but nothing is sent there.` : "None is used."} To use an outside service, switch off Local only.</p></div>
+    <span class="pill">Off</span></div></div>`;
 }
 const aiPv = () => S.ai.providers.find(x => x.id === S.aiF.provider) || S.ai.providers[0];
 const aiSaved = () => S.ai.provider === S.aiF.provider;              // the service the saved key belongs to
@@ -6465,7 +6537,7 @@ function hbars(rows) {
 }
 function drawUsage() {
   const k = S.usage, box = $("#usage"); if (!k || !box) return;
-  box.innerHTML = `${k.ready ? "" : `<div class="note">${ic("warn")}<span>${S.status.user?.is_admin ? "No AI key is set, so no clips can be made. Add your key above." : "The AI isn't set up on this server yet, so no clips can be made."}</span></div>`}
+  box.innerHTML = `${k.ready ? "" : `<div class="note">${ic("warn")}<span>${S.status.user?.is_admin ? (k.local_only ? "SULU AI Engine isn't set up yet, so no clips can be made. Press Set up above." : "No AI key is set, so no clips can be made. Add your key above.") : "The AI isn't set up on this server yet, so no clips can be made."}</span></div>`}
     <div class="tiles five" style="margin-top:${k.ready ? 0 : 16}px">
       <div class="tile"><i>${ic("bulb")}</i><b>${k.ready ? esc(k.provider || "Ready") : "Not set up"}</b><span>${k.ready && k.model ? esc(k.model) : "AI service"}</span></div>
       <div class="tile"><i>${ic("clock")}</i><b>${(k.today_calls || 0).toLocaleString()}</b><span>AI calls today</span></div>
@@ -9291,6 +9363,17 @@ document.addEventListener("click", async e => {
       if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       if (S.tplEdit) { tplDraftClear(); S.tplEdit = null; }
       return go(d.v, d.t || d.tab); }
+    if (a === "engmode") { S.eng = await send("/api/engine", {mode: d.v}, "PUT"); engDraw(); return; }
+    if (a === "engdel" && !await ask("Remove this model?", "It's downloaded again when you choose its mode and press Download.", "Remove", true)) return;
+    if (a === "engdo" || a === "engdel") {
+      b.disabled = true;
+      try {
+        S.eng = a === "engdel" ? await api("/api/engine/models/" + encodeURIComponent(d.v), {method: "DELETE"})
+          : await send("/api/engine/" + d.v, d.v === "setup" || d.v === "repair" ? {mode: S.eng.mode} : {});
+      } finally { b.disabled = false; engLoad(true); }
+      S.status = await api("/api/status"); drawShell();
+      return;
+    }
     if (a === "airemove") {
       if (!await ask("Remove your AI key?", "SuluClip can't make clips or record until you add a key again.", "Remove", true)) return;
       b.disabled = true;

@@ -28,7 +28,7 @@ from . import clipstudio
 from . import admin as admins
 from . import campaigns, discover, rising, zernio
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, engine, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -109,6 +109,12 @@ def _startup():
     updates.note_version(used_before=any(config.USERS_DIR.glob("*/*")))
     updates.start(idle=_nothing_running)   # looks for a newer SuluClip every minute, in the background
     discover.warm_up()
+    engine.clear_leftover()
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    engine.stop()
 
 
 # ================================================================ the gate: who is asking, and are they allowed
@@ -2520,6 +2526,83 @@ def ai_test(request: Request):
         raise HTTPException(400, str(e))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, ai.explain(e) or "The AI did not answer. Check the key and the model, then try again.")
+
+
+# ---------------------------------------------------------------- SULU AI Engine: SuluClip's own AI, on this computer
+@app.get("/api/engine")
+def engine_get(request: Request):
+    _admin(request)
+    return _engine_page()
+
+
+def _engine_page() -> dict:
+    """The engine's numbers, and how many videos (not recordings) are being made, waiting and finished here."""
+    n = {"working": 0, "waiting": 0, "done": 0}
+    for j in jobs.all_jobs():
+        k = {"running": "working", "queued": "waiting", "done": "done"}.get(j.get("status")) if j.get("kind") != "live" else None
+        if k:
+            n[k] += 1
+    return {**engine.status(), "videos": n}
+
+
+@app.post("/api/engine/{what}")
+def engine_do(request: Request, what: str, body: dict = Body(default={})):
+    """setup | repair | stop-setup | start | stop | restart. Setup and repair go on in the background."""
+    _admin(request)
+    _throttle("engine:" + ctx.uid(), 40, 600)
+    try:
+        if what in ("setup", "repair"):
+            m = body.get("mode") or ""
+            if m and m not in engine.MODES:
+                raise ValueError("Choose Fast, Balanced or Quality.")
+            engine.setup_soon(m, fresh=what == "repair")
+        elif what == "stop-setup":
+            engine.stop_setup()
+        elif what == "start":
+            engine.start()
+        elif what == "stop":
+            if engine.status()["busy"]:
+                raise ValueError("The engine is working on a video. Cancel or finish that first.")
+            engine.stop()
+        elif what == "restart":
+            engine.restart()
+        else:
+            raise HTTPException(404, "Not Found")
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
+
+
+@app.put("/api/engine")
+def engine_put(request: Request, body: dict = Body(...)):
+    """Local only on or off, and the mode. The outside service's settings are never touched here."""
+    _admin(request)
+    if "local_only" in body:
+        if config.env("SULUCLIP_LOCAL_ONLY", "") in ("0", "1"):
+            raise HTTPException(400, "SULUCLIP_LOCAL_ONLY in .env decides this.")
+        engine.save_settings(local_only=body["local_only"] is not False)
+    if body.get("mode"):
+        if body["mode"] not in engine.MODES:
+            raise HTTPException(400, "Choose Fast, Balanced or Quality.")
+        engine.save_settings(mode=body["mode"])
+    ai.clear_problem()
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
+
+
+@app.delete("/api/engine/models/{mode}")
+def engine_remove(request: Request, mode: str):
+    _admin(request)
+    try:
+        engine.remove_model(mode)
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
 
 
 # ---------------------------------------------------------------- speech models, one per spoken language
