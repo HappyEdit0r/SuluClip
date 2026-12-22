@@ -55,6 +55,8 @@ def wait(g, what, seconds):
 def page(b, gemini=None):
     g = b.new_context(viewport={"width": 1400, "height": 1000}, accept_downloads=True).new_page()
     g.errors = []
+    g.on("console", lambda m: m.type in ("error", "warning") and "404" not in m.text and print("  console:", m.text[:600], flush=True))
+    g.on("requestfailed", lambda r: print("  failed:", r.url[:200], r.failure, flush=True))
     g.on("pageerror", lambda e: g.errors.append(str(e))); g.on("dialog", lambda d: d.accept())
     g.route("https://api.github.com/**", lambda r: r.fulfill(status=404, headers=CORS))
     if gemini:

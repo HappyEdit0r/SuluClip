@@ -21,6 +21,7 @@ function transcribe(sound, language, say, signal) {
       else if (d.type === "hearing") say("Writing captions on this device");
       else if (d.id !== id) return;
       else if (d.type === "done") end(ok, d.words);
+      else if (console.warn("Speech model:", d.why)) return;
       else end(no, new Error(/fetch|network|load|40\d|50\d/i.test(d.why) ? "The speech model couldn't be downloaded. Check your internet connection, then try again." : "The speech model stopped: " + d.why.slice(0, 160)), true);
     };
     w.postMessage({id, sound, language}, [sound.buffer]);
