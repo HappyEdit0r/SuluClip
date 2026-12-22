@@ -3487,7 +3487,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
       // anything of yours still moving: a video being made, a stream being recorded, or a clip being made again
       const making = S.jobs.filter(j => ["queued", "running"].includes(j.status)).length,
             rec = S.jobs.filter(j => j.status === "live").length,
-            redo = S.jobs.filter(j => !["queued", "running", "live"].includes(j.status) && j.clips.some(c => c.status === "queued" || c.status === "rendering")).length,
+            redo = S.jobs.filter(j => !["queued", "running", "live", "paused"].includes(j.status) && j.clips.some(c => c.status === "queued" || c.status === "rendering")).length,
             w = making + rec + redo;
       const tip = [making && `${making} video${making > 1 ? "s" : ""} being made`, rec && `${rec} stream${rec > 1 ? "s" : ""} recording`,
                    redo && `clips being made again in ${redo} video${redo > 1 ? "s" : ""}`].filter(Boolean).join(", ");
@@ -5354,12 +5354,13 @@ function jobHtml(j) {
         ${j.clips.some(c => c.status === "done") ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
         <button class="btn sm icon ghost" data-act="deljob" data-j="${j.id}" title="Delete" aria-label="Delete this video and its clips">${ic("trash")}</button>
         <label class="selck" title="Select this video and its clips"><input type="checkbox" data-sel="j:${j.id}" ${sel().has("j:" + j.id) ? "checked" : ""} aria-label="Select this video"></label>`}</div></div>
-    ${busy ? `<div class="bar"><i data-pj="${esc(j.id)}" data-pt="${j.progress || 0}" style="width:${(progShown(j) * 100).toFixed(1)}%"></i></div><div class="busyrow"><p class="sub">${esc(j.stage)} · <span data-pp="${esc(j.id)}">${Math.floor(progShown(j) * 100)}</span>%</p>${/^(starting|pending)-/.test(String(j.id)) ? "" : `<button class="btn sm ghost" data-act="canceljob" data-j="${esc(j.id)}">${ic("x")}Cancel</button>`}</div>` : ""}
+    ${busy ? `<div class="bar"><i data-pj="${esc(j.id)}" data-pt="${j.progress || 0}" style="width:${(progShown(j) * 100).toFixed(1)}%"></i></div><div class="busyrow"><p class="sub">${esc(j.stage)} · <span data-pp="${esc(j.id)}">${Math.floor(progShown(j) * 100)}</span>%</p>${/^(starting|pending)-/.test(String(j.id)) ? "" : `<button class="btn sm ghost" data-act="${j.pause_asked ? "resumejob" : "pausejob"}" data-j="${esc(j.id)}">${j.pause_asked ? "Keep going" : "Pause"}</button><button class="btn sm ghost" data-act="canceljob" data-j="${esc(j.id)}">${ic("x")}Cancel</button>`}</div>` : ""}
+    ${j.status === "paused" ? `<div class="busyrow"><p class="sub">Paused. What's done so far is kept.</p><button class="btn sm primary" data-act="resumejob" data-j="${esc(j.id)}">${ic("play")}Go on</button></div>` : ""}
     ${j.status === "done" && !j.clips.length && j.kind !== "live" && /nothing clip-worthy/i.test(j.stage || "")
       ? `<div class="noclips"><span class="nc-ic">${ic("scissors")}</span><div><b>No clip-worthy moments found</b><span>The AI didn't rate any moment highly enough. Press Clip anyway and it looks again, closely, and makes clips from the best moments there are.</span></div>
           <button class="btn primary" data-act="clipanyway" data-j="${esc(j.id)}">${ic("scissors")}Clip anyway</button></div>`
       : j.status === "done" && !j.clips.length ? `<p class="sub">${esc(j.stage)}</p>` : ""}
-    ${j.error && isYtRefused(j) ? getVid(j) : j.error ? `<div class="err">${esc(j.error)}<button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button></div>` : ""}${j.ai?.note ? `<p class="sub">${esc(j.ai.note)}</p>` : ""}${j.options?.ask && j.kind !== "live" ? `<p class="sub">You told the AI: “${esc(j.options.ask)}”${j.ask_result === "none" ? ". Nothing in the video matched it, so these are its best moments." : ""}</p>` : ""}`;
+    ${j.error && isYtRefused(j) ? getVid(j) : j.error ? `<div class="err">${esc(j.error)}<button class="rep" data-act="resumejob" data-j="${esc(j.id)}">Try again</button><button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button></div>` : ""}${j.ai?.note ? `<p class="sub">${esc(j.ai.note)}</p>` : ""}${j.options?.ask && j.kind !== "live" ? `<p class="sub">You told the AI: “${esc(j.options.ask)}”${j.ask_result === "none" ? ". Nothing in the video matched it, so these are its best moments." : ""}</p>` : ""}`;
 }
 /* ---- selecting several videos and clips: delete or download them together */
 const sel = () => (S.sel = S.sel || new Set());
@@ -9279,7 +9280,7 @@ const znLook = () => { if (!document.hidden && S.status?.zernio && Date.now() - 
 document.addEventListener("visibilitychange", znLook);
 window.addEventListener("focus", znLook);
 function loop() {
-  const active = S.jobs.some(j => ["queued", "running", "live"].includes(j.status) || j.clips.some(c => c.status === "queued" || c.status === "rendering"
+  const active = S.jobs.some(j => ["queued", "running", "live"].includes(j.status) || j.status !== "paused" && j.clips.some(c => c.status === "queued" || c.status === "rendering"
     || Object.values(c.posts || {}).some(p => p.status === "posting" || (p.status === "scheduled" && (p.due_at || 0) * 1000 <= Date.now() + 5000))));
   // quick while something is being made, relaxed otherwise, and slow when the tab is in the background
   const waiting = S.creators.some(c => (c.channels && Object.keys(c.channels).length && !c.profile?.pic) || c.live_job && !jobOf(c.live_job));
@@ -9662,6 +9663,14 @@ document.addEventListener("click", async e => {
     if (a === "gta") return gtaOpen();
     if (a === "gtago") return gtaGo(b, d.k);
     if (a === "gtaopen") { $("#formdlg").close(); return go("c:" + d.c, "clips"); }
+    if (a === "pausejob" || a === "resumejob") {
+      b.disabled = true;
+      try {
+        const nj = await send(`/api/jobs/${encodeURIComponent(d.j)}/${a === "pausejob" ? "pause" : "resume"}`);
+        const j = jobOf(d.j); if (j) { Object.assign(j, nj); if (!nj.pause_asked) delete j.pause_asked; }
+      } finally { b.disabled = false; }
+      render(); return tick();
+    }
     if (a === "canceljob") {
       if (!await ask("Cancel this video?", "It stops now. Any clips already made are kept.", "Cancel video", true)) return;
       const nj = await send(`/api/jobs/${encodeURIComponent(d.j)}/cancel`);

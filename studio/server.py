@@ -538,6 +538,8 @@ def _nothing_running() -> bool:
     if live.active():
         return False
     for j in jobs.all_jobs():
+        if j["status"] == "paused":                  # held by its owner, and kept through a restart
+            continue
         if j["status"] in ("queued", "running") or any(k.get("status") in ("queued", "rendering") for k in j.get("clips", [])):
             return False
     try:
@@ -1270,6 +1272,26 @@ def cancel_job(jid: str):
         raise HTTPException(404, "No such video")
     try:
         return jobs.public(jobs.cancel(job))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/pause")
+def pause_job(jid: str):
+    try:
+        return jobs.public(jobs.pause(_job_or_404(jid)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/resume")
+def resume_job(jid: str):
+    """Go on with a paused video, or try a failed one again."""
+    job = _job_or_404(jid)
+    _need_ai()
+    _job_slots()
+    try:
+        return jobs.public(jobs.carry_on(job))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, engine, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -34,7 +34,19 @@ class _FairQueue:
         after the last one started, so its weight is already showing in the measurements."""
         if self.running == 0:
             return True
+        if engine.local_only() and not config.env("SULUCLIP_JOB_WORKERS"):
+            return False                      # the AI runs on this computer too: one video at a time, the rest wait
         return self.running < config.JOB_WORKERS and time.time() - self.last_start > 6 and not load.busy()
+
+    def drop(self, jid):
+        """Take a waiting video out of the line."""
+        with self.cv:
+            for user in list(self.lines):
+                self.lines[user] = collections.deque(x for x in self.lines[user] if x[1] != jid)
+                if not self.lines[user]:
+                    del self.lines[user]
+                    self.turn.remove(user)
+            self.epoch += 1
 
     def done(self, jid=None):
         with self.cv:
@@ -271,9 +283,15 @@ class Cancelled(Exception):
     """The owner cancelled this video: its work stops at the next step."""
 
 
+class Paused(Exception):
+    """The owner paused this video: its work stops at the next step, and goes on from there when asked."""
+
+
 def _set(job, **kw):
     if job.get("cancel_asked") and "status" not in kw and not kw.get("_final"):
         raise Cancelled()
+    if job.get("pause_asked") and "status" not in kw and not kw.get("_final"):
+        raise Paused()
     kw.pop("_final", None)
     with _lock:
         job.update(kw)
@@ -292,6 +310,42 @@ def cancel(job) -> dict:
         if c.get("status") in ("queued", "rendering"):
             c.update(status="dropped", error=None)        # not made: gone, not shown as a failed clip
     _set(job, status="error", error=CANCELLED, stage="Cancelled", _final=True)
+    return job
+
+
+def pause(job) -> dict:
+    """Hold a video that is waiting or being made. What is done of it (the transcript, clips) is kept."""
+    if job.get("kind") == "live" or job.get("status") not in ("queued", "running"):
+        raise ValueError("Only a video that is still being made can be paused.")
+    if job["status"] == "queued":
+        _q.drop(job["id"])
+        _set(job, status="paused", stage="Paused", resume=True, _final=True)
+    else:
+        job["pause_asked"] = True             # its own worker stops it at the next step (_worker)
+        _set(job, stage="Pausing after this step", _final=True)
+    return job
+
+
+def carry_on(job) -> dict:
+    """Go on with a paused video from where it was, or try one again that stopped with an error."""
+    if job.get("kind") == "live" or job.get("status") == "running" and not job.get("pause_asked"):
+        raise ValueError("This video isn't paused.")
+    if job.get("status") == "running":        # it hadn't stopped yet
+        job.pop("pause_asked", None)
+        _set(job, stage="Going on", _final=True)
+        return job
+    if job.get("status") not in ("paused", "error"):
+        raise ValueError("This video isn't paused.")
+    if job.get("video_deleted"):
+        raise ValueError("The original video was deleted. Add it again to make new clips.")
+    again = ("error", "rendering", "dropped") if job.get("error") == CANCELLED else ("error", "rendering")
+    for k in ("pause_asked", "cancel_asked"):
+        job.pop(k, None)
+    for c in job["clips"]:
+        if c.get("status") in again:
+            c.update(status="queued", error=None)
+    _set(job, status="queued", stage="Waiting to go on", error=None, resume=True, _final=True)
+    _q.put(("job", job["id"], None), user=job["user"])
     return job
 
 
@@ -1605,7 +1659,7 @@ def _piece_again(job, clip):
             meta = media.probe(piece)
             break
         except Exception as e:  # noqa: BLE001
-            if i == len(PIECE_TRIES) - 1 or job.get("cancel_asked"):
+            if i == len(PIECE_TRIES) - 1 or job.get("cancel_asked") or job.get("pause_asked"):
                 raise RuntimeError(f"Could not fetch this part of the video. {safe.friendly(e, 400)}") from e
             media._yt_refused_until = 0.0
             media._ROUTE_REFUSED.clear()
@@ -1628,7 +1682,7 @@ def _fetch_piece(job, clip, full_audio):
     for i, wait in enumerate(PIECE_TRIES):
         if wait:
             time.sleep(wait)
-            if job.get("cancel_asked"):
+            if job.get("cancel_asked") or job.get("pause_asked"):
                 break
         clip.update(status="rendering" if clip.get("status") == "error" else clip.get("status"), error=None)
         _fetch_piece_once(job, clip, full_audio)
@@ -2174,6 +2228,12 @@ def _worker(quick_only=False):
                         save(job)
                         continue
                 render_one(job, clip, words)
+        except Paused:
+            job.pop("pause_asked", None)
+            for c in job["clips"]:
+                if c.get("status") == "rendering":
+                    c.update(status="queued", error=None)
+            _set(job, status="paused", stage="Paused", resume=True, _final=True)
         except Cancelled:
             for c in job["clips"]:
                 if c.get("status") in ("queued", "rendering"):
