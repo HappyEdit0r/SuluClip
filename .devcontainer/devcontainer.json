@@ -1,0 +1,12 @@
+{
+  "name": "SuluClip",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y ffmpeg && pip install -r requirements.txt",
+  // The forwarded address stays private: only the person who opened the Codespace can reach it. Keep it so, because
+  // SuluClip has no sign-in unless SULUCLIP_ACCOUNTS=1 is set.
+  "postStartCommand": "nohup bash .devcontainer/start.sh > /tmp/suluclip.log 2>&1 &",
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": { "label": "SuluClip", "onAutoForward": "notify" }
+  }
+}

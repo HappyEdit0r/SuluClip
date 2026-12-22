@@ -1,0 +1,160 @@
+"""Where the webcam is in a gaming stream.
+
+The webcam is found by the one thing a webcam always has and a game almost never has: a straight
+border that stays in the same place in every frame.
+
+Runs against the code directly, with its own empty data folder."""
+import os, shutil, subprocess, sys, tempfile
+os.environ["SULUCLIP_DATA"] = tempfile.mkdtemp(prefix="pc-facecam-")
+sys.path.insert(0, ".")
+from studio import config, facecam, render
+fails = []
+def check(n, got, want=True):
+    ok = want(got) if callable(want) else got == want
+    print(("PASS " if ok else "FAIL ") + n + ("" if ok else f"   got {got!r}")); ok or fails.append(n)
+
+work = tempfile.mkdtemp(prefix="pc-facecam-work-")
+FRAMES = "100"          # four seconds at 25 frames. Noise does not compress, so the picture stays small.
+NOISE = "nullsrc=s=1280x720:r=25,noise=alls=24:allf=t"
+
+
+def make(name, extra, where="0:0"):
+    """A video with a moving background and one still box in it.
+
+    The background is noise, which never repeats, so the only straight line that stays in the
+    same place is the edge of the box."""
+    path = os.path.join(work, name)
+    subprocess.run(["ffmpeg", "-y", "-v", "error",
+                    "-f", "lavfi", "-i", NOISE,
+                    "-f", "lavfi", "-i", extra,
+                    "-filter_complex", f"[0:v][1:v]overlay={where}[v]", "-map", "[v]",
+                    "-frames:v", FRAMES,
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", path], check=True)
+    return path
+
+
+try:
+    # ---- a webcam in the top-left: a still, lit box
+    cam = make("cam.mp4", "color=c=0xC08050:size=300x170:rate=25")
+    box = facecam.detect(cam)
+    check("a webcam in the top-left is found", (box or {}).get("corner"), "top-left")
+    # the border lies between two pixels, so the box is a pixel short of the drawn one
+    check("its size is right", abs((box or {}).get("w", 0) - 300) <= 1, True)
+    check("its height is right", abs((box or {}).get("h", 0) - 170) <= 1, True)
+    check("it is sure of it", (box or {}).get("conf"), "high")
+
+    # ---- the same box on the right side, 50 pixels up from the bottom: not in the corner
+    cam_br = make("cam_br.mp4", "color=c=0xC08050:size=300x170:rate=25", where="980:500")
+    box = facecam.detect(cam_br)
+    check("a webcam on the right, above the bottom, is found too", (box or {}).get("corner"), "right")
+    check("its position is right", abs((box or {}).get("x", 0) - 980) <= 1, True)
+    # the game below it is not taken for part of the webcam
+    check("it stops where the picture stops", abs((box or {}).get("h", 0) - 170) <= 2, True)
+
+    # ---- a video with no webcam in it: nothing that stays still, so nothing is found
+    plain = os.path.join(work, "plain.mp4")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", NOISE, "-frames:v", FRAMES,
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", plain], check=True)
+    check("a video with nothing still in it finds no webcam", (facecam.detect(plain) or {}).get("conf", "none"), "none")
+
+    # ---- a file that cannot be read must not stop a job
+    check("a file that cannot be read gives nothing, not an error",
+          facecam.detect(os.path.join(work, "nope.mp4")), None)
+
+    # ---- the job hands the webcam on to the render
+    from studio import jobs
+    job = {"source_path": cam}
+    box = jobs._facecam(job)
+    check("the job finds the webcam for its clips", bool(box), True)
+    check("the job keeps it on the job", "facecam" in job, True)
+    check("the box is the right size", abs(box[2] - 300) <= 1 and abs(box[3] - 170) <= 1, True)
+    check("a job with no video finds no webcam", jobs._facecam({"source_path": os.path.join(work, "nope.mp4")}), None)
+
+    # ---- a webcam that is square and runs along one edge, not into a corner
+    sq = make("cam_sq.mp4", "color=c=0xC08050:size=360x355:rate=25", where="920:165")
+    box = facecam.detect(sq)
+    check("a square webcam along an edge is found", (box or {}).get("corner"), "right")
+    check("it starts where the picture starts", abs((box or {}).get("x", 0) - 920) <= 3, True)
+    check("it is as tall as the picture", abs((box or {}).get("h", 0) - 355) <= 6, True)
+
+    # ---- one frame goes to the AI, and its answer is measured again before it is used
+    def say(looked, box=None):
+        return lambda jpeg: {"looked": looked, "box": box}
+
+    box = facecam.detect(sq, ask=say(True, (0.71, 0.22, 0.29, 0.44)))      # rough, as a model gives it
+    check("the box the AI suggests is put onto the borders", abs((box or {}).get("x", 0) - 920) <= 3, True)
+    check("a rough box is corrected to the picture's real size", abs((box or {}).get("h", 0) - 355) <= 6, True)
+    check("it is still sure of it", (box or {}).get("conf"), "high")
+    check("the AI saying there is no webcam is believed", facecam.detect(sq, ask=say(True, None)), None)
+    box = facecam.detect(sq, ask=say(True, (0.02, 0.02, 0.06, 0.06)))      # a box on nothing at all
+    check("a box that lands on nothing is thrown away and the search carries on",
+          abs((box or {}).get("x", 0) - 920) <= 3, True)
+    box = facecam.detect(sq, ask=say(False))                              # a model that only reads text
+    check("a model that cannot look at pictures changes nothing", abs((box or {}).get("x", 0) - 920) <= 3, True)
+
+    # ---- what the model's one line is turned into
+    from unittest.mock import patch
+    from studio import brain, ai as _ai
+    with patch.object(_ai, "see", return_value=("CAME x=71% y=20% w=29% h=38%", 0, 0)):
+        got = brain.look_for_facecam(b"jpeg")
+    check("the box in the model's answer is read", [round(v, 2) for v in (got["box"] or ())],
+          [0.71, 0.20, 0.29, 0.38])
+    with patch.object(_ai, "see", return_value=("NO CAM", 0, 0)):
+        check("'no cam' is read as no webcam", brain.look_for_facecam(b"jpeg"), {"looked": True, "box": None})
+    with patch.object(_ai, "see", return_value=("I am a text model.", 0, 0)):
+        check("an answer that is neither is not believed", brain.look_for_facecam(b"jpeg")["looked"], False)
+
+    # ---- a video is looked at once: not twice for one file, and not once per clip re-made at the same time
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    looks = []
+    def slow_look(path):
+        looks.append(str(path)); time.sleep(0.2)
+    with patch.object(jobs, "_webcam_in", side_effect=slow_look):
+        jobs._facecam_at({"id": "cam-same", "source_path": "a.mp4"}, "a.mp4")
+        check("a video with no webcam is looked at once when the clip is cut from that same file", looks, ["a.mp4"])
+        looks.clear()
+        jobs._facecam_at({"id": "cam-piece", "source_path": "a.mp4"}, "piece.mp4")
+        check("a clip's own piece is looked at first, then the whole video", looks, ["piece.mp4", "a.mp4"])
+        looks.clear()
+        vid = {"id": "cam-many", "source_path": "a.mp4"}
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: jobs._facecam_at(vid, "a.mp4"), range(4)))
+        check("four clips re-made together make one look", looks, ["a.mp4"])
+
+    # ---- the layout: the game fills the screen and the webcam sits on the left, a little above the middle
+    f = render._filter("gameplay", 1920, [0, 0, 300, 170])
+    check("the game fills the screen", "scale=1080:1920" in f and "crop=1080:1920" in f, True)
+    check("the webcam is cropped out of the source", "crop=300:170:0:0" in f, True)
+    check("by default the webcam is flush against the left edge", config.CAM_X, 0)
+    check("the webcam goes where the settings say (left, a little above the middle)",
+          f"overlay={config.CAM_X}:{config.CAM_Y}" in f, True)
+    check("by default that is clear of the apps' buttons on the right", config.CAM_X + render.PIP_W < 900, True)
+    check("without a webcam the game simply fills the screen",
+          "scale=1080:1920" in render._filter("gameplay", 1920, None) and "overlay=" not in render._filter("gameplay", 1920, None), True)
+    check("the layout is offered to the user", "gameplay" in render.LAYOUTS, True)
+    # with the webcam below the heading, the heading stays where it is
+    check("the heading stays at the top when the webcam is below it", render._hook_y("gameplay", 300, [0, 0, 363, 376]), 300)
+    check("without a webcam the heading stays at the top", render._hook_y("crop", 300, None), 300)
+    # a webcam set high up, where the heading is, pushes the heading below the picture
+    with patch.object(config, "CAM_Y", 26):
+        _, top, _, pip_h = render._pip_box([0, 0, 363, 376])
+        check("a webcam set over the heading pushes it below the picture",
+              render._hook_y("gameplay", 300, [0, 0, 363, 376]) - render.HOOK_HALF >= top + pip_h, True)
+        check("a webcam set at the top is put at the top",
+              f"overlay={config.CAM_X}:26" in render._filter("gameplay", 1920, [0, 0, 300, 170]), True)
+    # a position outside the clip is brought back inside it
+    with patch.object(config, "CAM_X", 5000), patch.object(config, "CAM_Y", -40):
+        check("a webcam set outside the clip is kept inside it",
+              "overlay=700:0" in render._filter("gameplay", 1920, [0, 0, 300, 170]), True)
+    # a narrow webcam keeps a sensible height, gets narrower, and still sits against the left edge
+    tall = render._pip_box([0, 0, 180, 320])
+    check("a narrow webcam is not made taller than the limit", tall[3] <= render.PIP_MAX_H, True)
+    check("a narrow webcam gets narrower instead", tall[2] < render.PIP_W, True)
+    check("a narrow webcam still sits against the left edge", tall[0], 0)
+    check("its shape is kept", abs(tall[2] / tall[3] - 180 / 320) < 0.02, True)
+finally:
+    shutil.rmtree(work, ignore_errors=True)      # the pictures are big; they must not be left behind
+
+print("ALL PASSED" if not fails else f"{len(fails)} FAILED")
+sys.exit(1 if fails else 0)
