@@ -180,10 +180,6 @@ def _new(lang: str = fetch_model.DEFAULT):
     # someone asks for them; here we only wait for a download already running.
     fetch_model.ensure(lang, start=lang == fetch_model.DEFAULT)
     d = fetch_model.folder(lang)
-    if lang in fetch_model.WORD_LISTS:          # one file (NeMo CTC): Punjabi, Hindi, Urdu
-        return sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=str(d / "model.int8.onnx"), tokens=str(d / "tokens.txt"),
-                                                           num_threads=THREADS, sample_rate=16000, feature_dim=80,
-                                                           decoding_method="greedy_search", provider=PROVIDER)
     return sherpa_onnx.OfflineRecognizer.from_transducer(
         **_model_files(d),
         tokens=str(d / "tokens.txt"),

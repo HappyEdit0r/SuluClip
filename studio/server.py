@@ -2515,7 +2515,7 @@ def ai_test(request: Request):
 # Only the owner (or an admin, when accounts are on) can download or delete them: they are shared by everyone here.
 def _speech_lang(lang: str) -> str:
     from . import fetch_model
-    if not fetch_model.known(lang) and lang != fetch_model.FINDER:
+    if not fetch_model.known(lang):
         raise HTTPException(400, "SuluClip has no speech model for that language.")
     return lang
 
@@ -2524,10 +2524,9 @@ def _speech_lang(lang: str) -> str:
 def speech_list(request: Request):
     _admin(request)
     from . import fetch_model
-    rows = [*fetch_model.MODELS.items(), (fetch_model.FINDER, fetch_model.FINDER_ROW)]
     return {"models": [{"lang": k, "label": m[0], "size_mb": m[3], "credit": m[4], "state": fetch_model.status(k),
                         "percent": fetch_model.state[k]["percent"], "error": fetch_model.state[k]["error"],
-                        "default": k == fetch_model.DEFAULT, "finder": k == fetch_model.FINDER} for k, m in rows]}
+                        "default": k == fetch_model.DEFAULT} for k, m in fetch_model.MODELS.items()]}
 
 
 @app.post("/api/speech/{lang}")

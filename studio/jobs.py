@@ -110,7 +110,7 @@ on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first f
 
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
             "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
-            "lang": "en",        # lang: the language spoken; "auto": found from the sound (spoken.py)
+            "lang": "en",        # lang: the language spoken
             "template": "", "cap_lang": "", "ask": "",   # ask: Tell AI. cap_lang: the captions' language ("" is the language spoken)
             "auto_count": False, "auto_len": False,      # left to the AI: how many clips, and how long each is
             "min_score": 0}      # only clips scoring this or higher are made; 0 leaves it to the AI
@@ -118,19 +118,6 @@ AUTO_LEN = (10, 90)      # Length on Auto: each clip as long as its moment, insi
 
 
 LIMITS = {"max_clips": (1, 50), "min_len": (5, 10800), "max_len": (10, 10800), "quality": (360, 2160), "min_score": (0, 100)}
-
-
-WEAK_BELOW, WEAK_GAP = 55, 25      # "Only the best ones": a clip under 55, or 25 points under the best one so far, is weak
-
-
-def _strong(o: dict, found: list, model, best: int = 0) -> tuple:
-    """(clips worth making, weak ones). With both how many and the lowest score on Auto, "Only the best ones" means it:
-    the AI's number is room, not a quota to fill up with moments nobody would watch."""
-    if not o.get("auto_count") or o.get("min_score") or o.get("force") or o.get("ask") or not model:
-        return found, []
-    best = max([best, *(c.get("score", 0) for c in found)])
-    low = max(WEAK_BELOW, best - WEAK_GAP)
-    return [c for c in found if c.get("score", 0) >= low], [c for c in found if c.get("score", 0) < low]
 
 
 def _scored(o: dict, found: list, model) -> list:
@@ -174,7 +161,7 @@ def clean_options(options) -> dict:
         elif k == "layout":
             v = v if v in render.LAYOUTS else DEFAULTS["layout"]
         elif k == "lang":
-            v = v if fetch_model.known(v) or v == "auto" else DEFAULTS["lang"]
+            v = v if fetch_model.known(v) else DEFAULTS["lang"]
         elif k == "template":
             v = str(v)[:12]                      # checked when the video is created (templates.pick)
         elif k == "ask":                         # Tell AI: what to look for in this video, in their own words
@@ -771,52 +758,6 @@ def _speech(job) -> str:
     return lang if fetch_model.known(lang) else fetch_model.DEFAULT
 
 
-def _get_model(job, lang: str) -> bool:
-    """Auto found out it needs a model this computer doesn't have: fetched now, with its progress on the video's card.
-    Only on your own computer; on a site with accounts an admin adds models, so there the answer is no."""
-    if fetch_model.ready(lang):
-        return True
-    if config.ACCOUNTS:
-        return False
-    size, what = fetch_model.row(lang)[3], "language finder" if lang == fetch_model.FINDER else f"{fetch_model.label(lang)} speech model"
-    done = threading.Event()
-
-    def show():
-        while not done.wait(1):
-            p = fetch_model.state[lang]["percent"]
-            if job.get("cancel"):
-                return
-            _set(job, stage=f"Getting the {what} (one time, about {size} MB)" + (f": {p}%" if p else ""))
-    t = threading.Thread(target=ctx.bind(show), daemon=True)
-    t.start()
-    try:
-        fetch_model.ensure(lang)
-        return True
-    except Exception:  # noqa: BLE001 - no internet: the video goes on in English, as before there was an Auto
-        return False
-    finally:
-        done.set()
-        t.join(2)
-
-
-def _find_language(job, audio, yt) -> tuple:
-    """Spoken language on Auto: (the language found, or "", whether YouTube's transcript can be used). YouTube knows what
-    is spoken in its videos, except that it often takes Punjabi for Hindi and writes down nonsense."""
-    from . import spoken
-    said = (yt[1].lower().split("-")[0] if yt else "")
-    if said and said not in spoken.INDIC:
-        return said, True
-    _set(job, stage="Finding out which language is spoken")
-    try:
-        found = spoken.find(audio, lambda lang: _get_model(job, lang))
-    except Exception:  # noqa: BLE001 - it goes on as if nothing was found
-        traceback.print_exc()
-        found = ""
-    if not said:
-        return found, True
-    return (found, False) if found == "pa" and said != "pa" else (said, True)
-
-
 def _cam_box(job, who, src):
     """Where the streamer's cam is in this video: the streamer's own (found once, or set by hand), else found in this
     video and kept on it (and on the streamer). None when there's no separate cam to cut out."""
@@ -1214,11 +1155,7 @@ def _render_one(job, clip, words):
                     if todo and hk and hk != todo:
                         clip.update(hook=hk[:80], hook_lang=tl)
                 except Exception:  # noqa: BLE001 - the captions in the language spoken
-                    # its own letters were asked for, and our own model already wrote it down in them: no AI needed
-                    said = [w for w in words if clip["start"] - 0.3 <= w["s"] < clip["end"]]
-                    if tl == spoken and roman.in_script(said, tl):
-                        raw = said
-                        clip.update(trans_words=raw, trans_for=tkey)
+                    pass
             # the heading follows the captions' language (once: a heading typed by hand afterwards is left as typed)
             if (clip.get("trans_for") == tkey and clip.get("hook") and clip.get("hook_lang") != tl
                     and not (job.get("options") or {}).get("hook_text")):
@@ -1790,7 +1727,6 @@ def _run_job(job):
         _set(job, status="running", stage="Getting the video again", progress=0.05, error=None, clips=[], done_blocks=0)
     else:
         _set(job, status="running", stage="Getting the audio", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
-    auto_lang = o.get("lang") == "auto" and not forcing          # found from the sound, further down
     speech = o.get("lang") if fetch_model.known(o.get("lang")) else fetch_model.DEFAULT   # the language spoken
     if not forcing:
         if speech == fetch_model.DEFAULT and not transcribe.model_ready() and not transcribe.REMOTE:
@@ -1904,32 +1840,19 @@ def _run_job(job):
     blocks = [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
     words, tokens, model = [], 0, None
     done_blocks = 0
-    yt, done_before = None, job.get("transcript_from")
+    yt = None
     if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]) and not forcing:
         try:
             yt = media.youtube_words(src["url"])
         except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
             yt = None
-        if yt and (not _covers(yt[0], lo / 16000, hi / 16000) or (resuming and done_before == "own")):
+        if yt and not _covers(yt[0], lo / 16000, hi / 16000):
             yt = None
-    if auto_lang:
-        found, trust = _find_language(job, audio[lo:hi], yt)
-        if fetch_model.known(found) and (transcribe.REMOTE or found == fetch_model.DEFAULT or _get_model(job, found)):
-            speech = found
-            yt = yt if trust else None          # our own model writes it instead
-        o["lang"] = speech                      # settled: a restart, or a clip changed later, doesn't ask again
-        job["lang_auto"] = found or speech
-        if job.get("creator") and fetch_model.known(found):
-            try:
-                creators.update(job["creator"], {"lang_found": found})        # their recordings are heard in it too
-            except Exception:  # noqa: BLE001 - only a hint for later
-                pass
-    if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]) and not forcing:
         job["transcript_from"] = "youtube" if yt else "own"
     # The language spoken decides the captions: YouTube's word for it when its transcript is used, else the choice
     # made. ("Clip anyway" keeps what the first run found.)
     if not forcing:
-        job["lang"] = yt[1] if yt else (found or speech) if auto_lang else speech
+        job["lang"] = yt[1] if yt else speech
     # A clip found with YouTube's transcript gets its on-screen words from our own model, when there is one here
     # for the language YouTube says was spoken (English always; others once they are downloaded).
     yt_code = (yt[1].lower().split("-")[0] if yt else "")
@@ -1977,7 +1900,6 @@ def _run_job(job):
     # The ad breaks and static screens of the whole video, found once. It reads the video end to end,
     # so it is done here rather than for each clip, and only when asked for.
     statics = quality.static_ranges(job.get("source_path") or "") if config.SKIP_STATIC else []
-    weak = []                             # "Only the best ones": moments not good enough, for when there is nothing better
     spare = []                            # Tell AI: the best moments that didn't match what was asked, to fall back on
     if o.get("auto_count") and not job.get("auto_n"):
         # How many on Auto: room for about one clip per four minutes of what is clipped (3 to 20)
@@ -2021,8 +1943,6 @@ def _run_job(job):
             save(job)
             continue
         quota = max(1, math.ceil(left / (len(blocks) - bi)))
-        if o.get("auto_count"):          # on Auto a part full of good moments gives more, a dull one less
-            quota = min(left, math.ceil(quota * 1.5))
         s0 = int((a - lo) / 16000)
         try:
             found, ai = brain.find_clips(bw, db[s0: s0 + int((b - a) / 16000) + 1], (b - a) / 16000, job["title"],
@@ -2036,8 +1956,6 @@ def _run_job(job):
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
         found = _scored(o, found, ai.get("model"))
-        found, dull = _strong(o, found, ai.get("model"), max([c.get("score", 0) for c in job["clips"]], default=0))
-        weak += [dict(c, start=round(c["start"] + shift, 2), end=round(c["end"] + shift, 2)) for c in dull]
         spare += [dict(c, start=round(c["start"] + shift, 2), end=round(c["end"] + shift, 2)) for c in _scored(o, ai.get("spare") or [], ai.get("model"))]
         if ai.get("note"):
             notes.append(ai["note"])
@@ -2076,17 +1994,12 @@ def _run_job(job):
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
         save(job)
-    if not job["clips"] and (weak or (o.get("ask") and spare)):
-        # nothing in the whole video matched what they asked for: the best other moments, and it says so. Or on "Only
-        # the best ones" nothing was good: the least bad three, instead of nothing at all
-        room = int(o["max_clips"])
-        if o.get("ask"):
-            job["ask_result"] = "none"
-        else:
-            spare, room = weak, min(3, room)
+    if o.get("ask") and not job["clips"] and spare:
+        # nothing in the whole video matched what they asked for: the best other moments, and it says so
+        job["ask_result"] = "none"
         taken = []
         for c in sorted(spare, key=lambda c: -c.get("score", 0)):
-            if len(taken) >= room or any(c["start"] < t["end"] and t["start"] < c["end"] for t in taken):
+            if len(taken) >= int(o["max_clips"]) or any(c["start"] < t["end"] and t["start"] < c["end"] for t in taken):
                 continue
             taken.append(c)
         for c in sorted(taken, key=lambda c: c["start"]):

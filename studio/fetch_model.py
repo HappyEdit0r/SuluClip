@@ -2,10 +2,7 @@
 
 English comes first and by itself, the first time it is needed (about 480 MB). The others are only downloaded when
 someone asks for them, from Settings -> Speech models or when adding a video in that language. To add a language,
-add a row to MODELS: any NVIDIA NeMo transducer model exported for sherpa-onnx works the same way, and so does a NeMo CTC
-model that comes as one file (Punjabi, Hindi, Urdu: its address ends in .onnx, and its word list is in WORD_LISTS).
-
-"auto" is not a language: it is the small model that finds out which language is spoken (studio/spoken.py).
+add a row to MODELS: any NVIDIA NeMo transducer model exported for sherpa-onnx works the same way.
 
 A model is unpacked next to where it will live and moved into place only when it is whole, so a download that was
 cut off can never leave half a model behind. When a model's fingerprint (SHA-256) is known, the downloaded file is
@@ -29,29 +26,16 @@ _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 MODELS = {
     "en": ("English", config.ASR_MODEL_NAME, _SHERPA + config.ASR_MODEL_NAME + ".tar.bz2", 480,
            "Parakeet TDT 0.6b v2 by NVIDIA (CC-BY-4.0)", ""),
-    "pa": ("Punjabi", "sherpa-onnx-nemo-ctc-indicconformer-pa-int8", config.ASR_INDIC_URL + "/pa/model.int8.onnx", 188,
-           "IndicConformer by AI4Bharat (MIT)", "ccd02e5ae7e71b6719de517c2819ce570247c1d9e79b3348e76cfd5eb3e5dbbc"),
-    "hi": ("Hindi", "sherpa-onnx-nemo-ctc-indicconformer-hi-int8", config.ASR_INDIC_URL + "/hi/model.int8.onnx", 188,
-           "IndicConformer by AI4Bharat (MIT)", "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa"),
-    "ur": ("Urdu", "sherpa-onnx-nemo-ctc-indicconformer-ur-int8", config.ASR_INDIC_URL + "/ur/model.int8.onnx", 188,
-           "IndicConformer by AI4Bharat (MIT)", "0239f1c371a38f7623f29a8d7bae79f91f16f58aba45ea67103630dbb425cb07"),
     "ar": ("Arabic", config.ASR_MODEL_AR, config.ASR_MODEL_AR_URL, 107,
            "FastConformer Arabic by NVIDIA (CC-BY-4.0)", config.ASR_MODEL_AR_SHA256),
     "ru": ("Russian", config.ASR_MODEL_RU, config.ASR_MODEL_RU_URL, 170,
            "GigaAM v3 by Sber (MIT)", config.ASR_MODEL_RU_SHA256),
 }
 DEFAULT = "en"
-# The word list of a model that comes as one file: (address, SHA-256)
-_INDIC_WORDS = (config.ASR_INDIC_URL + "/tokens.txt", "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2")
-WORD_LISTS = {"pa": _INDIC_WORDS, "hi": _INDIC_WORDS, "ur": _INDIC_WORDS}
-# Finds which language is spoken: not a language itself, so it is in no language list
-FINDER = "auto"
-FINDER_ROW = ("Language finder", "sherpa-onnx-whisper-tiny", _SHERPA + "sherpa-onnx-whisper-tiny.tar.bz2", 110,
-              "Whisper tiny by OpenAI (MIT)", "")
 WAIT = 60   # seconds of silence from the connection before giving up, so a stalled download cannot hang everything
 
-_locks = {lang: threading.Lock() for lang in (*MODELS, FINDER)}
-state = {lang: {"doing": False, "percent": 0, "error": ""} for lang in (*MODELS, FINDER)}
+_locks = {lang: threading.Lock() for lang in MODELS}
+state = {lang: {"doing": False, "percent": 0, "error": ""} for lang in MODELS}
 
 
 class WrongFile(Exception):
@@ -62,27 +46,19 @@ def known(lang) -> bool:
     return lang in MODELS
 
 
-def row(lang) -> tuple:
-    return FINDER_ROW if lang == FINDER else MODELS[lang]
-
-
 def label(lang) -> str:
-    return row(lang)[0] if lang in MODELS or lang == FINDER else str(lang)
+    return MODELS[lang][0] if lang in MODELS else str(lang)
 
 
 def folder(lang: str = DEFAULT):
-    return config.MODELS_DIR / row(lang)[1]
+    return config.MODELS_DIR / MODELS[lang][1]
 
 
 def ready(lang: str = DEFAULT) -> bool:
-    """Is the whole model there: the word list and all of its parts?"""
+    """Is the whole model there: the word list and all three parts?"""
     d = folder(lang)
-    if lang == FINDER:
-        return all((d / f"tiny-{part}.int8.onnx").is_file() for part in ("encoder", "decoder"))
     if not (d / "tokens.txt").is_file():
         return False
-    if lang in WORD_LISTS:
-        return (d / "model.int8.onnx").is_file()
     return all(any(d.glob(f"{part}*.onnx")) for part in ("encoder", "decoder", "joiner"))
 
 
@@ -120,52 +96,38 @@ def _ssl_context() -> ssl.SSLContext:
     return ctx
 
 
-def _save(lang: str, dest, url: str = "") -> str:
-    """Save the file to dest, giving up if the connection goes quiet for WAIT seconds. Returns its SHA-256."""
+def _save(lang: str, dest) -> str:
+    """Save the archive to dest, giving up if the connection goes quiet for WAIT seconds. Returns its SHA-256."""
     st, digest = state[lang], hashlib.sha256()
-    with urllib.request.urlopen(url or row(lang)[2], timeout=WAIT, context=_ssl_context()) as r, open(dest, "wb") as f:
+    with urllib.request.urlopen(MODELS[lang][2], timeout=WAIT, context=_ssl_context()) as r, open(dest, "wb") as f:
         total, got = int(r.headers.get("Content-Length") or 0), 0
         while chunk := r.read(1 << 20):
             f.write(chunk)
             digest.update(chunk)
             got += len(chunk)
-            if total > 0 and not url:
+            if total > 0:
                 st["percent"] = min(99, got * 100 // total)
     return digest.hexdigest()
 
 
 def _fetch(lang: str):
-    _label, name, url, size, _credit, want = row(lang)
+    name, size, want = MODELS[lang][1], MODELS[lang][3], MODELS[lang][5]
     st = state[lang]
     st.update(doing=True, percent=0, error="")
-    single = url.endswith(".onnx")          # the model itself, not an archive with a folder in it
     print(f"\n  Downloading the {label(lang)} speech model (one time, about {size} MB)...\n", flush=True)
     config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    tmp, part = config.MODELS_DIR / f"speech-model-{lang}.download", config.MODELS_DIR / f"speech-model-{lang}.unpacking"
+    tmp, part = config.MODELS_DIR / f"speech-model-{lang}.tar.bz2", config.MODELS_DIR / f"speech-model-{lang}.unpacking"
     try:
-        def checked(got_sha, want):
-            if want and got_sha != want:
-                raise WrongFile(f"its fingerprint (SHA-256) is {got_sha}, but SuluClip expects {want}")
-        checked(_save(lang, tmp), want)
+        got_sha = _save(lang, tmp)
+        if want and got_sha != want:
+            raise WrongFile(f"its fingerprint (SHA-256) is {got_sha}, but SuluClip expects {want}")
         shutil.rmtree(part, ignore_errors=True)
         part.mkdir()
+        with tarfile.open(tmp, "r:bz2") as t:
+            for m in t.getmembers():  # only plain files and folders that stay inside the unpacking folder
+                if (m.isfile() or m.isdir()) and not m.name.startswith(("/", "..")) and ".." not in m.name.split("/"):
+                    t.extract(m, part)
         got = part / name
-        if single:
-            got.mkdir()
-            address, sha = WORD_LISTS[lang]
-            checked(_save(lang, got / "tokens.txt", address), sha)
-            tmp.rename(got / "model.int8.onnx")
-        else:
-            with tarfile.open(tmp, "r:bz2") as t:
-                for m in t.getmembers():  # only plain files and folders that stay inside the unpacking folder
-                    if (m.isfile() or m.isdir()) and not m.name.startswith(("/", "..")) and ".." not in m.name.split("/"):
-                        t.extract(m, part)
-            if lang == FINDER:                                 # only its compact parts are used
-                for f in got.glob("*"):
-                    if f.is_dir():
-                        shutil.rmtree(f, ignore_errors=True)
-                    elif not f.name.endswith((".int8.onnx", ".txt")):
-                        f.unlink()
         if not got.is_dir():
             raise OSError("the download did not contain the model")
         shutil.rmtree(folder(lang), ignore_errors=True)        # a half-finished one from before
@@ -215,10 +177,7 @@ def remove(lang: str) -> None:
     with _locks[lang]:
         if state[lang]["doing"]:
             raise RuntimeError(f"The {label(lang)} speech model is still downloading.")
-        if lang == FINDER:
-            from . import spoken
-            spoken.unload()
-        elif not transcribe.unload(lang):
+        if not transcribe.unload(lang):
             raise RuntimeError(f"The {label(lang)} speech model is being used right now. Try again when the videos "
                                "in that language are done.")
         try:
@@ -232,8 +191,8 @@ def remove(lang: str) -> None:
 
 def main():
     lang = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
-    if lang not in MODELS and lang != FINDER:
-        raise SystemExit(f"Unknown language {lang!r}. Known: {', '.join((*MODELS, FINDER))}")
+    if lang not in MODELS:
+        raise SystemExit(f"Unknown language {lang!r}. Known: {', '.join(MODELS)}")
     if ready(lang):
         print(f"{label(lang)} speech model already present.")
         return

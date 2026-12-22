@@ -149,11 +149,6 @@ ASR_MODEL_RU_URL = env("SULUCLIP_ASR_MODEL_RU_URL") or (
     f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{ASR_MODEL_RU}.tar.bz2")
 ASR_MODEL_RU_SHA256 = (env("SULUCLIP_ASR_MODEL_RU_SHA256")
                        or "f9620a0099019c6afcee26525ef9ed3297fa50dd5691c1902af0c948fc1a470b").strip().lower()
-# Punjabi, Hindi and Urdu: AI4Bharat's IndicConformer (MIT), one model per language, as exported for sherpa-onnx. Downloaded
-# only when asked for (or when "Auto" finds that language in a video). One fixed version of the files, each checked against
-# its fingerprint (in fetch_model.py); a mirror set with SULUCLIP_ASR_INDIC_URL must hold the very same files.
-ASR_INDIC_URL = (env("SULUCLIP_ASR_INDIC_URL") or "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/"
-                 "9721eb71eea141fae0982cfcdb9dd2e3d4953c4a").rstrip("/")
 DATABASE_URL = env("DATABASE_URL") or f"sqlite:///{(DATA_DIR / 'suluclip.db').as_posix()}"
 # Commercials and "be right back" screens are stitched into streams. A clip taken from one is worthless, so those
 # seconds can be found and left out. It is off by default: it reads the whole video once, which is not free, and
@@ -330,7 +325,7 @@ CAM_Y = int(env("SULUCLIP_CAM_Y") or "500")
 
 # The release people are told about: the What's new pop-up (web/index.html WN_VER is the same string), the bell
 # notice every account gets once, and the "new version" note an open page shows when it is older than this.
-RELEASE = "2026-12-22c"
+RELEASE = "2026-12-22b"
 RELEASE_NOTICE = env("SULUCLIP_RELEASE_NOTICE", "1") == "1"
 NEWS_ALWAYS = env("SULUCLIP_NEWS_ALWAYS", "0") == "1"      # for working on the pop-up: show it on every page load
 

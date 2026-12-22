@@ -53,12 +53,7 @@ _PA_WORDS = {"ਹੈ": "hai", "ਹੈਂ": "hain", "ਹਨ": "han", "ਹਾਂ":
              "ਤੂੰ": "tu", "ਤੈਨੂੰ": "tainu", "ਤੁਸੀਂ": "tusi", "ਅਸੀਂ": "asi", "ਨੂੰ": "nu", "ਵਿੱਚ": "vich", "ਵਿਚ": "vich", "ਕੀ": "ki",
              "ਜੀ": "ji", "ਸੀ": "si", "ਦੀ": "di", "ਵੀ": "vi", "ਹੀ": "hi", "ਇਹ": "eh", "ਉਹ": "oh", "ਕਿਉਂ": "kyon", "ਕਿਵੇਂ": "kiven",
              "ਕਿੱਥੇ": "kithe", "ਇੱਥੇ": "ithe", "ਉੱਥੇ": "uthe", "ਅਤੇ": "ate", "ਬਹੁਤ": "bahut", "ਪੰਜਾਬੀ": "punjabi", "ਪੰਜਾਬ": "punjab",
-             "ਸਾਰੇ": "saare", "ਗੱਲ": "gall", "ਠੀਕ": "theek", "ਵੀਰੇ": "veere", "ਵੀਰ": "veer",
-             "ਆ": "aa", "ਓਏ": "oye", "ਓਇ": "oye", "ਗਿਆ": "gaya", "ਗਈ": "gayi", "ਗਏ": "gaye", "ਲੱਗ": "lag", "ਇੱਕ": "ik", "ਪਿੱਛੇ": "pichhe",
-             "ਅੱਛਾ": "accha", "ਸੱਚੀ": "sacchi", "ਹੋਇਆ": "hoya", "ਆਇਆ": "aaya", "ਲਿਆ": "leya", "ਕਿਹਾ": "keha", "ਰਿਹਾ": "reha",
-             # English words Punjabi speakers mix in, as the speech model spells them
-             "ਕਲਿੱਪ": "clip", "ਕਲਿਪ": "clip", "ਸਬਸਕ੍ਰਾਈਬ": "subscribe", "ਵੀਡੀਓ": "video", "ਚੈਨਲ": "channel", "ਲਾਈਕ": "like",
-             "ਲਾਈਵ": "live", "ਸਟ੍ਰੀਮ": "stream", "ਗੇਮ": "game", "ਪੁਲਿਸ": "police", "ਬ੍ਰੋ": "bro", "ਓਕੇ": "okay", "ਪਲੀਜ਼": "please"}
+             "ਸਾਰੇ": "saare", "ਗੱਲ": "gall", "ਠੀਕ": "theek", "ਵੀਰੇ": "veere", "ਵੀਰ": "veer"}
 
 
 def _punjabi_word(w: str) -> str:
@@ -89,12 +84,6 @@ def _punjabi_word(w: str) -> str:
         i += 1
     # (a stray sign with no letter to sit on would be left as it is)
     return re.sub(DEVANAGARI, lambda m: _SIGNS.get(m.group(0), ""), _word(out))
-
-
-def in_script(words: list, lang: str) -> bool:
-    """Are these caption words written in this language's own letters (Urdu, Hindi or Punjabi)?"""
-    letters = {"ur": OTHER_SCRIPT, "hi": DEVANAGARI, "pa": GURMUKHI}.get(lang)
-    return bool(letters and words) and sum(bool(letters.search(w.get("w", ""))) for w in words) > len(words) / 2
 
 
 def needs_roman(text: str) -> bool:
