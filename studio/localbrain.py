@@ -22,19 +22,13 @@ WRITE_SHAPE = {"type": "OBJECT", "properties": {
     "hashtags": {"type": "ARRAY", "items": {"type": "STRING"}}, "highlight_words": {"type": "ARRAY", "items": {"type": "STRING"}}},
     "required": ["hook", "title", "description", "hashtags", "highlight_words"]}
 
-# For Punjabi, Hindi and Urdu talk the texts may only have plain letters: the engine then can't slip back into the script it
-# reads, and spells English words the English way ("monitor", not "manitar").
-LETTERS = "^[A-Za-z0-9 ,.!?'&-]{2,120}$"
+# Hashtags in plain letters, whatever is spoken: people search for them that way
 WORD = "^[A-Za-z0-9]{2,24}$"
 
 
 def _write_shape(lang: str) -> dict:
-    if not lang or lang == "en":
-        return WRITE_SHAPE
-    line, word = {"type": "STRING", "pattern": LETTERS}, {"type": "STRING", "pattern": WORD}
     p = WRITE_SHAPE["properties"]
-    return {**WRITE_SHAPE, "properties": {**p, "hook": line, "title": line, "description": line, "hashtags": {**p["hashtags"], "items": word},
-                                          "highlight_words": {**p["highlight_words"], "items": word}}}
+    return {**WRITE_SHAPE, "properties": {**p, "hashtags": {**p["hashtags"], "items": {"type": "STRING", "pattern": WORD}}}} if lang else WRITE_SHAPE
 
 
 PICK = """You choose the moments of a video that make good short clips for YouTube Shorts and Reels.
@@ -78,16 +72,12 @@ What happens: {what}
 What is said in the clip:
 {said}
 """
+# These three are written in their own letters, and put into English letters by roman.py afterwards: asked for English letters,
+# a small model slips from Punjabi into Hindi, or into English.
 LANGUAGE = {
-    "pa": "Write hook, title and description in Punjabi, but with English letters, the way people type Punjabi in chats. Use the "
-          "words the person says. Only the letters A to Z. "
-          "English words they mix in (monitor, health, game) keep their English spelling.",
-    "hi": "Write hook, title and description in Hindi, but with English letters, the way people type Hindi in chats. Use the words "
-          "the person says. Only the letters A to Z. English words they mix in (monitor, health, game) keep their "
-          "English spelling.",
-    "ur": "Write hook, title and description in Urdu, but with English letters, the way people type Urdu in chats. Use the words "
-          "the person says. Only the letters A to Z. English words they mix in (monitor, health, game) keep their "
-          "English spelling.",
+    "pa": "Write hook, title and description in Punjabi, in Gurmukhi letters, with the words the person says. Not in Hindi. Hashtags in English.",
+    "hi": "Write hook, title and description in Hindi, in Devanagari letters, with the words the person says. Hashtags in English.",
+    "ur": "Write hook, title and description in Urdu, in Urdu letters, with the words the person says. Hashtags in English.",
     "en": "Write hook, title and description in simple English.",
     "": "Write in the language that is spoken in the clip.",
 }
@@ -150,9 +140,9 @@ def write(said: str, what: str = "", title: str = "", game=None, purpose="Clip: 
     out = brain._first(out) or {}
     if not str(out.get("hook") or "").strip() or not str(out.get("title") or "").strip():
         raise RuntimeError("The AI answered without a title.")
-    out["hook"] = short_hook(out["hook"])
+    out["hook"] = short_hook(roman.to_roman(str(out["hook"])))
     for k in ("title", "description"):                      # like any title: a capital letter first
-        s = str(out.get(k) or "").strip()
+        s = roman.to_roman(str(out.get(k) or "")).strip()
         out[k] = s[:1].upper() + s[1:]
     return out, spent
 

@@ -113,4 +113,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-# (tried again with plain letters only for Punjabi, Hindi and Urdu)
+# (tried again: Punjabi, Hindi and Urdu written in their own letters, then put in English ones)

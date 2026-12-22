@@ -107,6 +107,14 @@ except RuntimeError as e:
     check("nearly none: it says so instead of freezing the computer", "enough free memory" in str(e))
 c = brain._tidy({"hashtags": ["ਖ਼ਤਰਨਾਕ", "दादी", "gaming fun", "Привет"], "title": "x"}, 0, 1)
 check("hashtags in plain letters, whole", (all(t.isascii() for t in c["hashtags"][:3]), min(map(len, c["hashtags"])) > 3, c["hashtags"][2:]), (True, True, ["gamingfun", "Привет"]))
-check("plain letters are only forced for those three", ("pattern" in localbrain._write_shape("pa")["properties"]["title"], "pattern" in localbrain._write_shape("")["properties"]["title"]), (True, False))
+from studio import roman  # noqa: E402
+check("English words mixed in keep their spelling", (roman.to_roman("ਮੇਰਾ ਮਾਨੀਟਰ ਤੋੜ ਦਿੱਤਾ ਸਿਰਫ਼ ਇੱਕ ਹੈਲਥ"), roman.to_roman("रोब्लॉक्स ग्रैनी गेम लाइव")), ("mera monitor tor ditta siraf ik health", "Roblox granny game live"))
+def pa_call(model, prompt, schema, timeout=None, temperature=0.4, images=None, thinking=""):  # noqa: E302
+    pa_asked.append(prompt)
+    return {"hook": "ਦਾਦੀ ਨੇ ਮੈਨੂੰ ਚੋਰ ਸਮਝਿਆ", "title": "ਦਾਦੀ ਨੇ ਮੇਰਾ ਮਾਨੀਟਰ ਤੋੜ ਦਿੱਤਾ", "description": "", "hashtags": ["funny"], "highlight_words": ["ਚੋਰ"]}, 5, 5
+pa_asked = []  # noqa: E305
+ai.call = pa_call
+out, _ = localbrain.write(" ".join(PA), "x")
+check("Punjabi is written in Gurmukhi, then put in English letters", ("Gurmukhi" in pa_asked[0], out["title"], out["hook"].isascii()), (True, "Dadi ne mera monitor tor ditta", True))
 print("\nAll good." if not bad else f"\n{len(bad)} failed.")
 sys.exit(bool(bad))
