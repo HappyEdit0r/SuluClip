@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths: ["site/**", "tests/site_check.py", ".github/workflows/site.yml"]
   workflow_dispatch:
+    inputs:
+      address:
+        description: "Check a published site instead, for example https://suluclip.vercel.app/"
+        type: string
 permissions:
   contents: read
 jobs:
@@ -17,4 +21,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg flite && pip install -q playwright && playwright install --with-deps chromium
-      - run: python tests/site_check.py
+      - run: python tests/site_check.py $ADDRESS
+        env:
+          ADDRESS: ${{ inputs.address }}
