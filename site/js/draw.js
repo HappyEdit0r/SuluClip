@@ -32,6 +32,7 @@ export const fontsOf = clip => {
 export function wordsOf(phrases) {
   const out = [];
   for (const p of phrases) {
+    if (p.words) { out.push(...p.words.map(w => ({w: w.w, s: w.s - (p.shift || 0), e: w.e - (p.shift || 0)}))); continue; }      // each word's own moment is known
     const parts = p.text.trim().split(/\s+/).filter(Boolean), total = parts.reduce((n, w) => n + w.length + 1, 0);
     let at = p.start;
     for (const w of parts) { const d = (p.end - p.start) * (w.length + 1) / total; out.push({w, s: at, e: at + d}); at += d; }
@@ -121,7 +122,7 @@ function caption(c, g, st, y, t) {
 }
 
 // Everything that doesn't change from frame to frame, worked out once.
-export const plan = clip => ({groups: groupsOf(wordsOf(clip.phrases.map(p => ({...p, start: p.start - clip.start, end: p.end - clip.start}))), STYLES[clip.style].per)});
+export const plan = clip => ({groups: groupsOf(wordsOf(clip.phrases.map(p => ({...p, start: p.start - clip.start, end: p.end - clip.start, shift: clip.start}))), STYLES[clip.style].per)});
 export function frame(c, img, clip, pl, t) {
   picture(c, img, clip);
   const cam = clip.layout === "cam" && clip.cam;
