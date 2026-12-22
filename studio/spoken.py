@@ -114,5 +114,9 @@ def find(audio: np.ndarray, get=None) -> str:
     lang = next((x for x in ("pa", "hi", "ur") if fetch_model.ready(x)), "") or ("pa" if have("pa") else "")
     if not lang:
         return ""
-    text = " ".join(w["w"] for p in pieces for w in transcribe.transcribe(p, lang=lang))
+    text = ""
+    for p in pieces:                             # one after the other, until there are plenty of little words to go by
+        text += " " + " ".join(w["w"] for w in transcribe.transcribe(p, lang=lang))
+        if sum(w in PUNJABI or w in HINDI for w in text.split()) >= 25:
+            break
     return punjabi_or_hindi(text)
