@@ -15,7 +15,7 @@ os.environ.update(DATABASE_URL="", SULUCLIP_AI_PROVIDER="", SULUCLIP_AI_MODELS="
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np  # noqa: E402
 
-from studio import ai, brain, engine, localbrain  # noqa: E402
+from studio import ai, brain, engine, localbrain, roman  # noqa: E402
 
 PLAIN = {
     "English": ["okay so let me just check the settings here for a second", "yeah the menu is loading give it a moment", "I think I need to go left over here maybe",
@@ -45,12 +45,19 @@ SAID = ["अरे बाप रे ये दरवाज़ा किसने
 
 def translations():
     """Hindi captions in Punjabi, both ways of writing it, and in English."""
-    for lang in ("pa", "rpa", "en"):
+    only, shown = dict(localbrain.ONLY), dict(localbrain.EXAMPLES)
+    for name, letters, examples in (("examples and only Punjabi letters", only, shown), ("examples", {}, shown), ("only Punjabi letters", only, {})):
+        localbrain.ONLY, localbrain.EXAMPLES = letters, examples
         t = time.time()
-        got = localbrain.translate(SAID, lang, "Hindi")
-        print(f"\n{lang}: {len(got)} of {len(SAID)} lines in {time.time() - t:.0f} s", flush=True)
+        try:
+            got = localbrain.translate(SAID, "pa", "Hindi")
+        except RuntimeError as e:
+            print(f"\n{name}: {e}", flush=True)
+            continue
+        print(f"\n{name}: {len(got)} of {len(SAID)} lines in {time.time() - t:.0f} s", flush=True)
         for a, b in zip(SAID, got):
-            print("   ", a, " => ", b, flush=True)
+            print("   ", a, " => ", b, " => ", roman.to_roman(b), flush=True)
+    localbrain.ONLY, localbrain.EXAMPLES = only, shown
     words = [{"w": w, "s": round(i * 0.4, 2), "e": round(i * 0.4 + 0.35, 2)} for i, w in enumerate(" ".join(SAID[:6]).split())]
     out, hook = brain.translate_captions(words, "rpa", "Granny stream", "Dadi ji please galti ho gayi")
     print("\nas captions:", " ".join(w["w"] for w in out), "| heading:", hook, flush=True)
