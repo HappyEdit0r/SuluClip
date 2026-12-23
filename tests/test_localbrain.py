@@ -145,6 +145,13 @@ check("captions of Hindi speech: no question asked", ([w["w"] for w in out], tr_
 check("each word on its own moment", [(w["s"], w["e"]) for w in out], [(0.0, 0.3), (0.4, 0.7), (0.8, 1.1), (1.2, 1.5), (1.6, 2.3)])
 out, hook = brain.translate_captions(words, "pa", "t", "Save me please")
 check("the heading goes with them", (hook, out[0]["w"]), ("ਮੈਨੂੰ ਬਚਾ ਲਓ", "ਮੈਨੂੰ"))
+ai.call = lambda *a, **k: ({"hook": "दादी मुझे मत मारो", "title": "दादी का गुस्सा", "description": "", "hashtags": ["granny"], "highlight_words": []}, 5, 5)
+c = brain._tidy({**localbrain.write("दादी मुझे मत मारो यार मैं भाग रही हूँ बचाओ")[0], "score": 80}, 0, 20)
+ai.call = tr_call
+tr_asked.clear()
+check("a heading for Punjabi captions comes from the Hindi one", (c["hook"], brain.translate_heading(brain.heading_said(c, "rpa"), "rpa"), tr_asked), ("Dadi mujhe mat maro", "Dadi mainu na maaro", []))
+check("one typed by hand is used as it is", brain.heading_said({**c, "hook": "My own"}, "rpa"), "My own")
+check("and Hinglish stays Hinglish", brain.heading_said(c, "rom"), c["hook"])
 ai.call = lambda *a, **k: (["save me"], 5, 5)
 try:
     localbrain.translate(["help me"], "pa", "English")

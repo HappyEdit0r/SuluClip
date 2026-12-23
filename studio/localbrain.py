@@ -140,6 +140,9 @@ def write(said: str, what: str = "", title: str = "", game=None, purpose="Clip: 
     out = brain._first(out) or {}
     if not str(out.get("hook") or "").strip() or not str(out.get("title") or "").strip():
         raise RuntimeError("The AI answered without a title.")
+    out.pop("hook_own", None)
+    if roman.has_hindi(str(out["hook"])):                    # kept in its own letters too: Punjabi headings are made from it
+        out["hook_own"] = " ".join(str(out["hook"]).split())[:90]
     out["hook"] = short_hook(roman.to_roman(str(out["hook"])))
     for k in ("title", "description"):                      # like any title: a capital letter first
         s = roman.to_roman(str(out.get(k) or "")).strip()

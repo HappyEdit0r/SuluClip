@@ -267,7 +267,15 @@ def _tidy(c, s, e, game=None):
         "hashtags": [t for t in tags if t][:8],
         "highlight_words": [roman.to_roman(_text(h, 30)) for h in words][:8],
         "reason": _text(c.get("reason"), 200),
+        **({"hook_own": _text(c["hook_own"], 90)} if c.get("hook_own") else {}),
     }
+
+
+def heading_said(clip: dict, lang: str) -> str:
+    """The clip's heading as it goes to be translated: for Punjabi as it was written in Hindi letters, unless somebody has
+    typed another one since."""
+    hook, own = clip.get("hook") or "", clip.get("hook_own") or ""
+    return own if own and lang in ("pa", "rpa") and hook_text(localbrain.short_hook(roman.to_roman(own))) == hook else hook
 
 
 def _sound_form(word: str) -> str:
@@ -1440,7 +1448,7 @@ def translate_heading(hook: str, lang: str, title: str = "") -> str:
         return hook
     if localbrain.in_use():
         try:
-            return localbrain.short_hook(localbrain.translate([hook], lang, purpose="Heading translation")[0]) or hook
+            return hook_text(localbrain.short_hook(localbrain.translate([hook], lang, purpose="Heading translation")[0]), lang in OWN_SCRIPT) or hook
         except Exception:  # noqa: BLE001
             return hook
     prompt = (f"Translate this short on-screen heading of a video clip into {name}, by meaning, the way a person who "

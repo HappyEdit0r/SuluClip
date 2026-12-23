@@ -219,7 +219,7 @@ def public(job) -> dict:
     """What the browser may see: no server paths, no owner id."""
     out = {k: v for k, v in job.items() if k not in HIDDEN}
     out["source"] = {k: v for k, v in job["source"].items() if k != "path"}
-    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "heard", "trans_words", "trans_for", "layers")}
+    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "heard", "trans_words", "trans_for", "layers", "hook_own")}
                     for c in job["clips"] if c.get("status") != "dropped"]
     for o in out["clips"]:                  # the Studio's layer: only whether it's there (its words come with /studio/layers)
         c = next((x for x in job["clips"] if x["id"] == o["id"]), {})
@@ -974,7 +974,7 @@ def layer_key(clip):
     """What the Studio's raw layer depends on: the clip's moment and its picture (not its captions or heading)."""
     look = clip.get("look") if isinstance(clip.get("look"), dict) else {}
     pic = {k: look.get(k) for k in ("layout", "cam", "cam_src", "cam_style", "game_src", "video")}
-    return [round(clip["start"], 2), round(clip["end"], 2), clip.get("template"), json.dumps(pic, sort_keys=True), "L2"]
+    return [round(clip["start"], 2), round(clip["end"], 2), clip.get("template"), json.dumps(pic, sort_keys=True), "L3"]
 
 
 def layers_ready(job, clip) -> bool:
@@ -1307,7 +1307,7 @@ def _render_one(job, clip, words):
                 try:                              # the heading goes with them, into the same language
                     usage.set_context(job.get("creator"), job.get("title") or "")
                     own = bool((job.get("options") or {}).get("hook_text"))      # the person's own big text is never rewritten
-                    todo = clip.get("hook") if clip.get("hook_lang") != tl and not own else ""
+                    todo = brain.heading_said(clip, tl) if clip.get("hook_lang") != tl and not own else ""
                     # (our own engine translates from the words in their own letters: it knows those far better than
                     # Hindi spelled in English ones)
                     own_letters = [w for w in words if clip["start"] - 0.3 <= w["s"] < clip["end"]] if localbrain.in_use() and spoken in brain.ROMAN_SPOKEN else []
@@ -1326,7 +1326,7 @@ def _render_one(job, clip, words):
                     and not (job.get("options") or {}).get("hook_text")):
                 try:
                     usage.set_context(job.get("creator"), job.get("title") or "")
-                    clip.update(hook=brain.translate_heading(clip["hook"], tl, job.get("title") or "")[:80], hook_lang=tl)
+                    clip.update(hook=brain.translate_heading(brain.heading_said(clip, tl), tl, job.get("title") or "")[:80], hook_lang=tl)
                 except Exception:  # noqa: BLE001
                     pass
         # the last word on it: whatever was said, nothing is drawn in Hindi or Urdu script
