@@ -994,7 +994,7 @@ def _drawn_words(job, clip) -> list:
     if heard and heard["a"] - 0.5 <= a and b <= heard["b"] + 0.5:
         return inside(heard["words"])
     if clip.get("fixed_words") and clip.get("fixed_for") == span:
-        return inside(clip["fixed_words"])
+        return inside(localbrain.unnumbered_words(clip["fixed_words"]))
     f = Path(job["dir"]) / "words.json"
     return inside(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else []
 
@@ -1276,7 +1276,7 @@ def _render_one(job, clip, words):
                     pass
         elif clip.get("fixed_for") == span and clip.get("fixed_words") and not any(
                 roman.needs_roman(w.get("w", "")) for w in clip["fixed_words"]):
-            raw = clip["fixed_words"]          # already tidied for this exact span: no second AI call
+            raw = localbrain.unnumbered_words(clip["fixed_words"])          # already tidied for this exact span: no second AI call
         else:                                  # the AI couldn't listen, or the clip was moved past what it heard
             raw = [w for w in words if clip["start"] - 1 <= w["s"] <= clip["end"] + 1]
             try:

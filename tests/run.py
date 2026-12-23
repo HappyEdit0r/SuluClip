@@ -66,6 +66,8 @@ def main() -> int:
                 ("AI model lists and Save-and-test failures", ["tests/test_ai_catalog.py"]),
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
+                ("Hindi speech as Punjabi captions", ["tests/test_punjabi.py"]),
+                ("upright streams: the camera bigger, nothing stretched", ["tests/test_stacked.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),
                 ("captions as SRT and VTT files", ["tests/test_subtitles.py"]),

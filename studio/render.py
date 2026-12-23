@@ -30,7 +30,8 @@ HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF
 # (heavy, rounded faces made for screens: the calligraphic Nastaliq and the thin Devanagari read badly on a video)
 SCRIPT_FONTS = {"ur": ("Noto Sans Arabic ExtraBold", "NotoSansArabic-ExtraBold.ttf", 1.0), "hi": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", 1.0),
                 # Punjabi in Gurmukhi (Mukta Mahee, SIL OFL 1.1, by Ek Type)
-                "pa": ("Mukta Mahee ExtraBold", "MuktaMahee-ExtraBold.ttf", 1.0),
+                # (its letters are small for their size: drawn larger, to read as easily on a phone as the others)
+                "pa": ("Mukta Mahee ExtraBold", "MuktaMahee-ExtraBold.ttf", 1.25),
                 # Vietnamese is written in Latin letters, but most caption fonts have none of its own (ơ, ư, the stacked
                 # tones), so it is drawn in Be Vietnam Pro (SIL OFL 1.1, from Google Fonts)
                 "vi": ("Be Vietnam Pro Bold", "BeVietnamPro-Bold.ttf", 1.0)}

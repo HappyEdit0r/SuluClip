@@ -17,6 +17,9 @@
 - An NVIDIA graphics card writes the video files, when there is one.
 - Private access: use SuluClip from your phone and let one more person sign in, through Tailscale, never over the open internet.
 - Start with Windows, and SuluClip comes back by itself after a crash.
+- Streams made for phones, with a small camera above the game: the camera is now shown much bigger, the game fills the rest, and neither is stretched. The heading and the captions no longer cover the streamer's face.
+- Punjabi captions for Hindi talk, in English letters or in Punjabi ones, made on your own computer in no time, with each word on its own moment.
+- Fixed: numbers such as "10:" in front of the words in captions.
 - Setup-SuluAI.bat, Start-SuluAI.bat, Stop-SuluAI.bat and Repair-SuluAI.bat in SuluClip's folder.
 
 ## 1.3.1

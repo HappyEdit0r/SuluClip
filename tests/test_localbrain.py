@@ -120,26 +120,36 @@ check("line numbers copied into an answer are taken out", localbrain.unnumbered(
 check("a number that is said stays", localbrain.unnumbered(["10 goliyan", "mil gayi", "3 monster"]), ["10 goliyan", "mil gayi", "3 monster"])
 
 
+old = [{"w": f"{i}: {w}", "s": i, "e": i + 1} for i, w in enumerate("ladle bulate hai Granny".split())]
+check("captions saved with numbers are cleaned when the clip is made again", [w["w"] for w in localbrain.unnumbered_words(old)], ["ladle", "bulate", "hai", "Granny"])
+same = [{"w": "10", "s": 0, "e": 1}, {"w": "goliyan", "s": 1, "e": 2}]
+check("others are left as they are", localbrain.unnumbered_words(same) is same, True)
+
+
 def tr_call(model, prompt, schema, timeout=None, temperature=0.4, images=None, thinking=""):
     n = schema["minItems"]
     tr_asked.append((n, schema["maxItems"]))
-    return [f"{i + 1}: ਮੈਨੂੰ ਬਚਾ ਲਵੋ" for i in range(n)], 5, 5
+    return [f"{i + 1}: मुझे बचा लो" for i in range(n)], 5, 5
 
 
 tr_asked = []
 ai.call = tr_call
-got = localbrain.translate(["मुझे बचा लो"] * 15, "rpa", "Hindi")
+got = localbrain.translate(["help me please"] * 15, "rom", "English")
 check("translated a few lines at a time, one for one", (tr_asked, len(got)), ([(12, 12), (3, 3)], 15))
-check("Punjabi in English letters, without the numbers", got[0].isascii() and got[0].lower().startswith("mainu"), True)
-check("or in Gurmukhi", localbrain.translate(["मुझे बचा लो"], "pa", "Hindi"), ["ਮੈਨੂੰ ਬਚਾ ਲਵੋ"])
-words = [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("मुझे बचा लो कोई".split())]
-out, hook = brain.translate_captions(words, "rpa", "t", "Bacha lo")
-check("captions keep the time of what was said", (out[0]["s"], out[-1]["e"] <= words[-1]["e"] + 0.01, any(c.isdigit() for w in out for c in w["w"])), (0.0, True, False))
-ai.call = lambda *a, **k: (["मुझे बचा लो"], 5, 5)
+check("Hindi in English letters, without the numbers", got[0], "mujhe bacha lo")
+check("Punjabi goes through Hindi", (localbrain.translate(["help me please"], "pa", "English"), localbrain.translate(["help me please"], "rpa")), (["ਮੈਨੂੰ ਬਚਾ ਲਓ"], ["mainu bacha lao"]))
+tr_asked.clear()
+words = [{"w": w, "s": round(i * 0.4, 2), "e": round(i * 0.4 + 0.3, 2)} for i, w in enumerate("मुझे बचा लो कोई यहाँ से".split())]
+out, hook = brain.translate_captions(words, "rpa", "t", "")
+check("captions of Hindi speech: no question asked", ([w["w"] for w in out], tr_asked), (["mainu", "bacha", "lao", "koi", "ithon"], []))
+check("each word on its own moment", [(w["s"], w["e"]) for w in out], [(0.0, 0.3), (0.4, 0.7), (0.8, 1.1), (1.2, 1.5), (1.6, 2.3)])
+out, hook = brain.translate_captions(words, "pa", "t", "Save me please")
+check("the heading goes with them", (hook, out[0]["w"]), ("ਮੈਨੂੰ ਬਚਾ ਲਓ", "ਮੈਨੂੰ"))
+ai.call = lambda *a, **k: (["save me"], 5, 5)
 try:
-    localbrain.translate(["मुझे बचा लो"], "pa", "Hindi")
-    check("Hindi handed back as Punjabi is refused", False)
+    localbrain.translate(["help me"], "pa", "English")
+    check("another language handed back is refused", False)
 except RuntimeError:
-    check("Hindi handed back as Punjabi is refused", True)
+    check("another language handed back is refused", True)
 print("\nAll good." if not bad else f"\n{len(bad)} failed.")
 sys.exit(bool(bad))

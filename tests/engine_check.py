@@ -15,7 +15,7 @@ os.environ.update(DATABASE_URL="", SULUCLIP_AI_PROVIDER="", SULUCLIP_AI_MODELS="
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np  # noqa: E402
 
-from studio import ai, brain, engine, localbrain, roman  # noqa: E402
+from studio import ai, brain, engine, localbrain  # noqa: E402
 
 PLAIN = {
     "English": ["okay so let me just check the settings here for a second", "yeah the menu is loading give it a moment", "I think I need to go left over here maybe",
@@ -37,30 +37,17 @@ GOOD = {
 }
 
 
-# made-up lines in the way a Hindi streamer talks, with the kind of mistakes a speech model makes
-SAID = ["अरे बाप रे ये दरवाज़ा किसने खोला", "भैया मेरी मौत का तांडव होने वाला है", "स्लंडीना को मत बुलाना बस", "दादी जी प्लीज़ गलती हो गई", "मुझे बचा लो कोई",
-        "चलो चलो जल्दी भागो यहाँ से", "व्हाइट बटन कहाँ है यार", "ये तो मेरे पीछे ही आ रही है", "चैट तुम लोग बताओ अब क्या करूँ", "मैंने कहा था ना ऊपर मत जाओ",
-        "गोलियां भी मिल गई वाह", "अब तो पक्का मर गए", "हम दोनों साथ में भागेंगे", "रुको मैं छुप जाती हूँ", "थैंक यू सो मच सब्सक्राइब करने के लिए"]
+HEADINGS = ["Granny calls her dad for help!", "The mouse trap was a huge mistake", "She smashed his nose", "Don't call Slendrina", "I survived with one bullet left",
+            "Grandma threw the trap away", "Dadi ji please galti ho gayi"]
 
 
 def translations():
-    """Hindi captions in Punjabi, both ways of writing it, and in English."""
-    only, shown = dict(localbrain.ONLY), dict(localbrain.EXAMPLES)
-    for name, letters, examples in (("examples and only Punjabi letters", only, shown), ("examples", {}, shown), ("only Punjabi letters", only, {})):
-        localbrain.ONLY, localbrain.EXAMPLES = letters, examples
-        t = time.time()
-        try:
-            got = localbrain.translate(SAID, "pa", "Hindi")
-        except RuntimeError as e:
-            print(f"\n{name}: {e}", flush=True)
-            continue
-        print(f"\n{name}: {len(got)} of {len(SAID)} lines in {time.time() - t:.0f} s", flush=True)
-        for a, b in zip(SAID, got):
-            print("   ", a, " => ", b, " => ", roman.to_roman(b), flush=True)
-    localbrain.ONLY, localbrain.EXAMPLES = only, shown
-    words = [{"w": w, "s": round(i * 0.4, 2), "e": round(i * 0.4 + 0.35, 2)} for i, w in enumerate(" ".join(SAID[:6]).split())]
-    out, hook = brain.translate_captions(words, "rpa", "Granny stream", "Dadi ji please galti ho gayi")
-    print("\nas captions:", " ".join(w["w"] for w in out), "| heading:", hook, flush=True)
+    """Headings in Punjabi (through Hindi, then punjabi.py): one at a time, as the app asks them, and a few together."""
+    t = time.time()
+    for x in HEADINGS:
+        print("   ", x, " => ", brain.translate_heading(x, "rpa", "Granny stream"), flush=True)
+    print(f"one at a time: {time.time() - t:.0f} s", flush=True)
+    print("in Hindi:", localbrain.translate(HEADINGS, "hi", "English"), "\nin Punjabi:", localbrain.translate(HEADINGS, "pa", "English"), flush=True)
 
 
 def talk(lang, minutes):

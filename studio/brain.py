@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from . import ai, config, games, localbrain, usage, roman
+from . import ai, config, games, localbrain, punjabi, usage, roman
 
 WINDOW_SEC, OVERLAP_SEC = 15 * 60, 60
 
@@ -1410,6 +1410,8 @@ def translate_captions(words: list, lang: str, title: str = "", hook: str = "") 
     if localbrain.in_use():                      # the heading goes with the lines, as the last one
         said = [l["text"] for l in lines]
         text = " ".join(said)
+        if lang in ("pa", "rpa") and punjabi.is_hindi(said):       # word by word, each on its own moment: no question at all
+            return punjabi.captions(words, lang == "rpa") or words, translate_heading(hook, lang, title) if hook else hook
         got = localbrain.translate(said + ([hook] if hook else []), lang, {"pa": "Punjabi", "hi": "Hindi", "ur": "Urdu"}.get(localbrain.spoken(text), ""))
         new = hook_text(got.pop(), lang in OWN_SCRIPT) if hook else ""
         done = [w for l, t in zip(lines, got) for w in _spread_by_length(_CTRL.sub(" ", t).strip()[:400], l["s"], l["e"])]
