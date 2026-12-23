@@ -38,6 +38,14 @@ def _version_here() -> str:
         return ""
 
 
+def _key() -> str:
+    """Says this is a program of the owner on this computer (private.local_key), for when sign-in is on."""
+    try:
+        return (config.DATA_DIR / "app.key").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def _close_older(port: int) -> str:
     """Installing over a SuluClip that is still running changes its files, not the program in memory: that one goes on in
     the background, for days if nobody closes it, and answers the new pages the old way. So opening SuluClip closes it, and
@@ -52,7 +60,7 @@ def _close_older(port: int) -> str:
     if running == here:
         return ""
     try:
-        r = httpx.post(_address(port) + "/api/app/quit", json={}, headers={"Origin": _address(port)}, timeout=10)
+        r = httpx.post(_address(port) + "/api/app/quit", json={}, headers={"Origin": _address(port), "X-SuluClip-Local": _key()}, timeout=10)
     except httpx.HTTPError:
         return ""
     if r.status_code != 200:
@@ -72,6 +80,7 @@ def _python() -> str:
 
 def _start(port: int):
     env = {**os.environ, "SULUCLIP_PORT": str(port), "PYTHONIOENCODING": "utf-8"}
+    (config.DATA_DIR / "closed").unlink(missing_ok=True)
     log = open(config.DATA_DIR / "suluclip.log", "ab")  # noqa: SIM115 - handed to the server, which keeps it open
     how = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
     subprocess.Popen([_python(), "-m", "studio.server"], cwd=config.ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **how)

@@ -8,11 +8,11 @@
 <h3 align="center">Long videos and live streams in. Captioned vertical clips out.</h3>
 
 <p align="center">
-  Free and open source. Runs on your own computer, with your own AI key.
+  Free and open source. Runs on your own computer, with its own AI. No key needed.
 </p>
 
 <p align="center">
-  <a href="https://github.com/kanwarjotsahota01-a11y/SuluClip/releases/latest"><b>⬇ Download for Windows</b></a>
+  <a href="https://github.com/HappyEdit0r/SuluClip/releases/latest"><b>⬇ Download for Windows</b></a>
   &nbsp;·&nbsp; <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a>
 </p>
@@ -21,10 +21,10 @@
 
 ## Start in three steps
 
-1. **[Download SuluClip-Setup.exe](https://github.com/kanwarjotsahota01-a11y/SuluClip/releases/latest)** and run it. If Windows says it doesn't know the app, choose
+1. **[Download SuluClip-Setup.exe](https://github.com/HappyEdit0r/SuluClip/releases/latest)** and run it. If Windows says it doesn't know the app, choose
    **More info → Run anyway**: the file isn't signed. It asks before installing Python or ffmpeg if you don't have them.
-2. In SuluClip, open the **AI** page, pick a service and paste your key. [Google Gemini](https://aistudio.google.com/apikey)
-   is a good first choice, because it can also listen to your clips. No clips are made without a working key.
+2. In SuluClip, open the **AI** page and set up **SULU AI Engine** with one press (about 2.7 GB, once). It runs on your computer,
+   costs nothing and works without the internet. Prefer Google Gemini or another service with your own key? Switch **Local only** off.
 3. Paste a YouTube, Twitch or Kick link, or upload a video, and press **Make clips**.
 
 The first start also downloads the speech model (about 480 MB, once).
@@ -67,13 +67,14 @@ SuluClip opens at http://127.0.0.1:8787, on your computer only.
 
 ## What it costs
 
-SuluClip is free. You pay your AI service directly for what you use: a one-hour video is about four requests, and the **AI**
+SuluClip is free, and so is SULU AI Engine. Only if you pick an outside AI service do you pay that service for what you use: the **AI**
 page shows the count for each video. With [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) the AI runs on your
 own machine, with no key.
 
 ## Good to know
 
-- Your words, not your video, go to the AI service. The exceptions are Gemini listening to a clip's sound, and still frames for
+- With SULU AI Engine nothing leaves your computer. If you pick an outside AI service, your words, not your video, go to it. The
+  exceptions are Gemini listening to a clip's sound, and still frames for
   finding the facecam or the optional [quality review](docs/GUIDE.md#buffered-quality-review-optional).
 - Live recording only runs while your computer is on.
 - YouTube sometimes refuses a download. SuluClip then shows how to download the video and upload it instead.

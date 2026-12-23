@@ -181,7 +181,9 @@ def user_ids() -> list:
         return [r[0] for r in c.execute(sa.select(db.users.c.id).where(db.users.c.disabled == sa.false()))]
 
 
-def _create(email: str, name: str, password_hash=None, google_sub=None):
+def _create(email: str, name: str, password_hash=None, google_sub=None, invited=False):
+    if not config.SIGNUP and not invited:             # also for a first sign-in with Google
+        raise AuthError(CLOSED)
     email = email.strip().lower()
     if not EMAIL_RE.match(email):
         raise AuthError("Enter a valid email address.")
@@ -199,10 +201,16 @@ def _create(email: str, name: str, password_hash=None, google_sub=None):
     return get_user(uid), first
 
 
-def signup(email: str, password: str, name: str = ""):
-    """A new account with an email and password. Only a salted scrypt hash of the password is kept."""
+CLOSED = "New accounts can't be made here. Ask the owner of this SuluClip."
+
+
+def signup(email: str, password: str, name: str = "", invited: bool = False):
+    """A new account with an email and password. Only a salted scrypt hash of the password is kept. `invited`: made by the
+    owner (private.py), which also works where people can't sign up by themselves."""
+    if not config.SIGNUP and not invited:
+        raise AuthError(CLOSED)
     _check_password_rules(password)
-    return _create(email, name, password_hash=hash_password(password))
+    return _create(email, name, password_hash=hash_password(password), invited=invited)
 
 
 def login(email: str, password: str):
@@ -257,6 +265,13 @@ def local_user():
         mark_verified(uid)
         _local = get_user(uid)
     return _local
+
+
+def owner():
+    """The account this SuluClip belongs to: the oldest admin."""
+    with db.engine.connect() as c:
+        u = c.execute(sa.select(db.users).where(db.users.c.is_admin == sa.true(), db.users.c.disabled == sa.false()).order_by(db.users.c.created_at).limit(1)).first()
+    return u
 
 
 # ---------------------------------------------------------------- sessions

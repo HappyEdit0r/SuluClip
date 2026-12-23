@@ -28,7 +28,7 @@ from . import clipstudio
 from . import admin as admins
 from . import campaigns, discover, rising, zernio
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, engine, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -109,9 +109,28 @@ def _startup():
     updates.note_version(used_before=any(config.USERS_DIR.glob("*/*")))
     updates.start(idle=_nothing_running)   # looks for a newer SuluClip every minute, in the background
     discover.warm_up()
+    engine.clear_leftover()
+    engine.measure_soon()
+    from . import private
+    private.local_key()
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    engine.stop()
 
 
 # ================================================================ the gate: who is asking, and are they allowed
+LOCAL_PATHS = {"/api/app/quit", "/api/engine", *("/api/engine/" + x for x in ("setup", "repair", "start", "stop"))}
+
+
+def _knows_key(given: str) -> bool:
+    import hmac
+
+    from . import private
+    return hmac.compare_digest(given.encode(), private.local_key().encode())
+
+
 class Gate:
     """Runs before every request: finds the signed-in user, blocks what needs sign-in, blocks cross-site form
     posts, caps upload size and adds security headers."""
@@ -161,6 +180,8 @@ class Gate:
 
         is_open = path in PAGES or any(path.startswith(p) for p in OPEN)
         admin_area = path == "/admin" or path.startswith(("/admin/", "/api/admin/"))
+        if req.headers.get("tailscale-funnel-request"):
+            return await deny(403, "SuluClip can't be used from the open internet.")
         if config.ACCOUNTS:
             cookie = req.cookies.get(auth.COOKIE, "")
             user = auth._sess.get(auth._h(cookie)) if cookie and not admin_area else None      # remembered: no database, no thread hop
@@ -172,11 +193,21 @@ class Gate:
             # so another website cannot reach it through a made-up name that points at this machine.
             if not _own_address(req.headers.get("host", "")):
                 return await deny(403, "Open SuluClip by its own address.")
+            # Something passed this on from elsewhere (a tunnel, a proxy): without sign-in that is never let in, unless
+            # the owner wrote that address in the settings on purpose.
+            if not config.env("SULUCLIP_PUBLIC_URL") and (req.headers.get("x-forwarded-for") or req.headers.get("tailscale-user-login")):
+                return await deny(403, "Switch on Private access in Settings to use SuluClip from other devices.")
             if path == "/" or path == "/reset" or path.startswith("/auth/"):
                 return await deny(303, "", redirect="/app")
             if path.startswith("/api/auth/") and path != "/api/auth/me":
                 return await deny(404, "Not Found")
             user = auth._local or await run_in_threadpool(auth.local_user)
+        if not user and path in LOCAL_PATHS and _on_this_computer(req) and req.headers.get("x-suluclip-local"):
+            # the SuluClip icon and the SuluAI files, run by the owner on this very computer (private.local_key)
+            if await run_in_threadpool(_knows_key, req.headers["x-suluclip-local"]):
+                user = await run_in_threadpool(auth.owner)
+        if path == "/signup" and not config.SIGNUP:
+            return await deny(303, "", redirect="/login")
         if admin_area:
             # The admin area does not exist for anyone else: same "not found" whether signed out or a normal user.
             if not user or not user.is_admin:
@@ -532,6 +563,8 @@ def _nothing_running() -> bool:
     if live.active():
         return False
     for j in jobs.all_jobs():
+        if j["status"] == "paused":                  # held by its owner, and kept through a restart
+            continue
         if j["status"] in ("queued", "running") or any(k.get("status") in ("queued", "rendering") for k in j.get("clips", [])):
             return False
     try:
@@ -541,9 +574,13 @@ def _nothing_running() -> bool:
 
 
 # ---------------------------------------------------------------- SuluClip as an app: an icon to open it, and closing it
+def _in_docker() -> bool:
+    return Path("/.dockerenv").exists()
+
+
 def _own_computer(request: Request):
     _admin(request)
-    if config.ACCOUNTS or not _on_this_computer(request) or Path("/.dockerenv").exists():
+    if (config.ACCOUNTS and not config.PRIVATE) or not _on_this_computer(request) or _in_docker():
         raise HTTPException(409, "This only works on the computer SuluClip runs on.")
 
 
@@ -561,6 +598,8 @@ def app_quit(request: Request):
     _own_computer(request)
     if not _nothing_running():
         raise HTTPException(409, "Something is still recording or being made. Stop it, or wait for it to finish.")
+    (config.DATA_DIR / "closed").write_text("", encoding="utf-8")     # closed on purpose: not a crash (start.py --background)
+    engine.stop()
     threading.Timer(1.0, os._exit, args=(0,)).start()
     return {"ok": True}
 
@@ -638,13 +677,15 @@ def favicon():
 @app.get("/api/public")
 def public_config():
     from . import mailer
-    return {"google": auth.google_ready(), "mail": mailer.ready(), "verify_email": config.VERIFY_EMAIL}
+    return {"google": auth.google_ready(), "mail": mailer.ready(), "verify_email": config.VERIFY_EMAIL, "signup": config.SIGNUP}
 
 
 def _signed_in(request: Request, user, first: bool, redirect=None):
     token = auth.start_session(user.id, _ip(request), request.headers.get("user-agent", ""))
     resp = RedirectResponse(redirect, 303) if redirect else JSONResponse({"user": auth.public(user)})
-    resp.set_cookie(**auth.cookie_args(token))
+    args = auth.cookie_args(token)
+    args["secure"] = args["secure"] or request.headers.get("x-forwarded-proto") == "https"
+    resp.set_cookie(**args)
     return resp
 
 
@@ -782,7 +823,7 @@ def status(request: Request):
     from . import notices
     me_ = _me(request)
     return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updates_on": updates.ON, "update_auto": updates.auto_on(), "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
-            "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL, "support": config.SUPPORT_URL}, "ai": usage.brief(), "unread": notices.unread(),
+            "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "private": config.PRIVATE, "here": _on_this_computer(request), "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL, "support": config.SUPPORT_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
             "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS, "speech": _speech_brief(),
@@ -1268,6 +1309,26 @@ def cancel_job(jid: str):
         raise HTTPException(400, str(e))
 
 
+@app.post("/api/jobs/{jid}/pause")
+def pause_job(jid: str):
+    try:
+        return jobs.public(jobs.pause(_job_or_404(jid)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/resume")
+def resume_job(jid: str):
+    """Go on with a paused video, or try a failed one again."""
+    job = _job_or_404(jid)
+    _need_ai()
+    _job_slots()
+    try:
+        return jobs.public(jobs.carry_on(job))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/jobs/{jid}/range")
 def clip_by_hand(jid: str, body: dict = Body(...)):
     """A clip of the part marked by hand on a finished video's timeline."""
@@ -1384,6 +1445,58 @@ def clip_text(jid: str, cid: str, body: dict = Body(...)):
     except (ValueError, TypeError) as e:
         raise HTTPException(400, str(e))
     return jobs.public(job)
+
+
+@app.get("/api/jobs/{jid}/clips/{cid}/captions.{kind}")
+def clip_subtitles(jid: str, cid: str, kind: str):
+    """The clip's captions as a subtitle file (srt or vtt), named like the clip."""
+    from urllib.parse import quote
+
+    from . import subtitles
+    if kind not in subtitles.KINDS:
+        raise HTTPException(404, "Not Found")
+    job, clip = _clip_or_404(jid, cid)
+    try:
+        text = subtitles.make(job, clip, kind)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    name = f"{account.clip_title_name(clip, cid)}.{kind}"
+    return Response(text.encode("utf-8"), media_type=subtitles.KINDS[kind] + "; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
+
+
+@app.post("/api/jobs/{jid}/clips/{cid}/tighten")
+def clip_tighten(jid: str, cid: str):
+    """Cut the silences out of a clip."""
+    _clip_or_404(jid, cid)
+    _throttle("studio:" + ctx.uid(), 40, 600)
+    try:
+        return jobs.public(jobs.tighten(jid, cid))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/clips/{cid}/shape")
+def clip_shape(jid: str, cid: str, body: dict = Body(...)):
+    """Square or wide, at 720, 1080 or (from a sharp enough video) 2160 lines."""
+    _clip_or_404(jid, cid)
+    _throttle("studio:" + ctx.uid(), 40, 600)
+    try:
+        return jobs.public(jobs.make_shape(jid, cid, str(body.get("shape")), int(body.get("size") or 1080)))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/vocab")
+def vocab_get():
+    from . import vocab
+    return {"words": vocab.get(), "most": vocab.MOST}
+
+
+@app.put("/api/vocab")
+def vocab_put(body: dict = Body(...)):
+    from . import vocab
+    return {"words": vocab.save(body.get("words")), "most": vocab.MOST}
 
 
 @app.post("/api/jobs/{jid}/clips/{cid}/write")
@@ -2522,6 +2635,141 @@ def ai_test(request: Request):
         raise HTTPException(502, ai.explain(e) or "The AI did not answer. Check the key and the model, then try again.")
 
 
+# ---------------------------------------------------------------- private access: the owner and one more person (private.py)
+def _private_page() -> dict:
+    from . import private
+    return {"on": config.PRIVATE, "people": private.people() if config.PRIVATE else [], "most": private.MOST, "tailscale": private.status()}
+
+
+@app.get("/api/private")
+def private_get(request: Request):
+    _own_computer(request)
+    return _private_page()
+
+
+@app.post("/api/private/{what}")
+def private_do(request: Request, what: str, body: dict = Body(default={})):
+    """on | off | add | password | share | unshare. Only the owner, sitting at this computer."""
+    from . import private
+    _own_computer(request)
+    me_ = _admin(request)
+    _throttle("private:" + ctx.uid(), 30, 600)
+    text = lambda k: str(body.get(k) or "")                                                   # noqa: E731
+    try:
+        if what in ("on", "off") and not _nothing_running():
+            raise ValueError("Something is still recording or being made. SuluClip has to start again for this, so wait until it's done.")
+        if what == "on":
+            private.turn_on(text("name"), text("email"), text("password"))
+            private.restart_soon()
+            return {"restarting": True}
+        if not config.PRIVATE:
+            raise ValueError("Switch on Private access first.")
+        if what == "off":
+            private.turn_off()
+            private.restart_soon()
+            return {"restarting": True}
+        if what == "add":
+            private.add(text("name"), text("email"), text("password"))
+        elif what == "password":
+            target = auth.get_user(_uid_ok(text("id")))
+            if not target or target.id == me_.id:
+                raise ValueError("Change your own password under Security.")
+            private.new_password(target.id, text("password"))
+        elif what == "share":
+            private.share()
+        elif what == "unshare":
+            private.unshare()
+        else:
+            raise HTTPException(404, "Not Found")
+    except (auth.AuthError, ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    return _private_page()
+
+
+# ---------------------------------------------------------------- SULU AI Engine: SuluClip's own AI, on this computer
+@app.get("/api/engine")
+def engine_get(request: Request):
+    _admin(request)
+    return _engine_page()
+
+
+def _engine_page() -> dict:
+    """The engine's numbers, and how many videos (not recordings) are being made, waiting and finished here."""
+    n = {"working": 0, "waiting": 0, "done": 0}
+    for j in jobs.all_jobs():
+        k = {"running": "working", "queued": "waiting", "done": "done"}.get(j.get("status")) if j.get("kind") != "live" else None
+        if k:
+            n[k] += 1
+    return {**engine.status(), "videos": n}
+
+
+@app.post("/api/engine/{what}")
+def engine_do(request: Request, what: str, body: dict = Body(default={})):
+    """setup | repair | stop-setup | start | stop | restart. Setup and repair go on in the background."""
+    _admin(request)
+    _throttle("engine:" + ctx.uid(), 40, 600)
+    try:
+        if what in ("setup", "repair"):
+            m = body.get("mode") or ""
+            if m and m not in engine.MODES:
+                raise ValueError("Choose Fast, Balanced or Quality.")
+            engine.setup_soon(m, fresh=what == "repair")
+        elif what == "stop-setup":
+            engine.stop_setup()
+        elif what == "start":
+            engine.start()
+        elif what == "stop":
+            if engine.status()["busy"]:
+                raise ValueError("The engine is working on a video. Cancel or finish that first.")
+            engine.stop()
+        elif what == "restart":
+            engine.restart()
+        else:
+            raise HTTPException(404, "Not Found")
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
+
+
+@app.put("/api/engine")
+def engine_put(request: Request, body: dict = Body(...)):
+    """Local only on or off, and the mode. The outside service's settings are never touched here."""
+    _admin(request)
+    if "autostart" in body:
+        _own_computer(request)
+        try:
+            shortcut.set_autostart(body["autostart"] is True)
+        except (OSError, RuntimeError):
+            raise HTTPException(500, "Windows didn't let SuluClip change that.")
+    if "local_only" in body:
+        if config.env("SULUCLIP_LOCAL_ONLY", "") in ("0", "1"):
+            raise HTTPException(400, "SULUCLIP_LOCAL_ONLY in .env decides this.")
+        engine.save_settings(local_only=body["local_only"] is not False)
+    if body.get("mode"):
+        if body["mode"] not in engine.MODES:
+            raise HTTPException(400, "Choose Fast, Balanced or Quality.")
+        engine.save_settings(mode=body["mode"])
+        engine.measure_soon(1)
+    ai.clear_problem()
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
+
+
+@app.delete("/api/engine/models/{mode}")
+def engine_remove(request: Request, mode: str):
+    _admin(request)
+    try:
+        engine.remove_model(mode)
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    usage.forget_all()
+    ctx.bump()
+    return _engine_page()
+
+
 # ---------------------------------------------------------------- speech models, one per spoken language
 # Only the owner (or an admin, when accounts are on) can download or delete them: they are shared by everyone here.
 def _speech_lang(lang: str) -> str:
@@ -2718,7 +2966,8 @@ def public_clip(token: str):
 def _on_this_computer(request: Request) -> bool:
     """Is the person sitting at the computer SuluClip runs on? Only then can a folder window be opened for them."""
     host = request.client.host if request.client else ""
-    return host in ("127.0.0.1", "::1", "localhost") and not config.env("SULUCLIP_TRUST_PROXY")
+    return host in ("127.0.0.1", "::1", "localhost") and not config.env("SULUCLIP_TRUST_PROXY") and not any(
+        request.headers.get(h) for h in ("x-forwarded-for", "tailscale-user-login"))
 
 
 @app.get("/api/storage")

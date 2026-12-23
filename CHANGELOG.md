@@ -6,6 +6,26 @@
 - Captions without a key: the speech is written down on the visitor's own device (a download of about 80 MB, the first time only). Good in English; Hindi, Urdu and Punjabi come out much better with Gemini.
 - Fixed: writing captions could wait for ever. Every request to Gemini now has a time limit, other models are tried when one is busy or used up, and when nothing helps the page says why and what to do.
 
+## 1.3.95
+
+- SULU AI Engine: SuluClip's own AI, on your own computer. No key, no account, no cost and no limits, and what is said in your videos isn't sent to any AI service. Set it up on the AI page with one press (about 2.7 GB, once). After that it works without the internet.
+- Local only is on from the start: no outside AI service is used, also when a key was saved. The key and settings are kept, and come back when you switch Local only off.
+- Three modes: Fast, Balanced and Quality. Each uses the chip that is quicker on your computer, and a lighter one takes over when memory is short. The AI page shows what is measured: speed, processor, memory, graphics card and storage.
+- Pause a video and go on later, try a failed one again, and one video at a time while the AI runs on this computer.
+- Captions as SRT and VTT files, silences cut out with one press, and clips in square and wide, at 720p, 1080p and, from a sharp enough video, 4K.
+- Names and gaming words: write yours down once in Settings, Speech models, and captions spell them right. Common English and gaming words in Punjabi and Hindi talk are spelled right by themselves.
+- An NVIDIA graphics card writes the video files, when there is one.
+- Private access: use SuluClip from your phone and let one more person sign in, through Tailscale, never over the open internet.
+- Start with Windows, and SuluClip comes back by itself after a crash.
+- Streams made for phones, with a small camera above the game: the camera is now shown much bigger, the game fills the rest, and neither is stretched. The heading and the captions no longer cover the streamer's face.
+- Punjabi captions for Hindi talk, in English letters or in Punjabi ones, made on your own computer in no time, with each word on its own moment.
+- Hindi and Punjabi are told apart much better on Auto. Hindi streams were sometimes written down by the Punjabi model, and nearly every word came out wrong.
+- Cleaner caption words: half sounds are left out, broken letters are mended, Granny is spelled right however she is heard, and over 150 more English and gaming words are spelled the English way.
+- Clips: what is loud and lively decides between moments with the same score, and a clip ends before the hellos to the chat.
+- The empty black strip under the game, in some streams made for phones, is cut off.
+- Fixed: numbers such as "10:" in front of the words in captions.
+- Setup-SuluAI.bat, Start-SuluAI.bat, Stop-SuluAI.bat and Repair-SuluAI.bat in SuluClip's folder.
+
 ## 1.3.1
 
 - Fixed: installing a new version while SuluClip was still running left the old one going in the background, so nothing seemed to change. Opening SuluClip now closes the old one and starts the new one. If it is recording or making clips, it says so and waits.

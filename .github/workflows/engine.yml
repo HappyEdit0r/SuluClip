@@ -1,0 +1,23 @@
+# SULU AI Engine with its real models: how well and how fast they pick clips. Only on its own branch, or by hand.
+name: SULU AI Engine
+on:
+  push:
+    branches: [sulu-ai-engine]
+    paths: ["tests/engine_check.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: engine
+  cancel-in-progress: true
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r requirements.txt
+      - run: nproc && free -g && python -u tests/engine_check.py balanced:translate

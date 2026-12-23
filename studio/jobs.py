@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, engine, facecam, localbrain, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -34,7 +34,19 @@ class _FairQueue:
         after the last one started, so its weight is already showing in the measurements."""
         if self.running == 0:
             return True
+        if engine.local_only() and not config.env("SULUCLIP_JOB_WORKERS"):
+            return False                      # the AI runs on this computer too: one video at a time, the rest wait
         return self.running < config.JOB_WORKERS and time.time() - self.last_start > 6 and not load.busy()
+
+    def drop(self, jid):
+        """Take a waiting video out of the line."""
+        with self.cv:
+            for user in list(self.lines):
+                self.lines[user] = collections.deque(x for x in self.lines[user] if x[1] != jid)
+                if not self.lines[user]:
+                    del self.lines[user]
+                    self.turn.remove(user)
+            self.epoch += 1
 
     def done(self, jid=None):
         with self.cv:
@@ -207,7 +219,7 @@ def public(job) -> dict:
     """What the browser may see: no server paths, no owner id."""
     out = {k: v for k, v in job.items() if k not in HIDDEN}
     out["source"] = {k: v for k, v in job["source"].items() if k != "path"}
-    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "heard", "trans_words", "trans_for", "layers")}
+    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "heard", "trans_words", "trans_for", "layers", "hook_own")}
                     for c in job["clips"] if c.get("status") != "dropped"]
     for o in out["clips"]:                  # the Studio's layer: only whether it's there (its words come with /studio/layers)
         c = next((x for x in job["clips"] if x["id"] == o["id"]), {})
@@ -271,9 +283,15 @@ class Cancelled(Exception):
     """The owner cancelled this video: its work stops at the next step."""
 
 
+class Paused(Exception):
+    """The owner paused this video: its work stops at the next step, and goes on from there when asked."""
+
+
 def _set(job, **kw):
     if job.get("cancel_asked") and "status" not in kw and not kw.get("_final"):
         raise Cancelled()
+    if job.get("pause_asked") and "status" not in kw and not kw.get("_final"):
+        raise Paused()
     kw.pop("_final", None)
     with _lock:
         job.update(kw)
@@ -292,6 +310,42 @@ def cancel(job) -> dict:
         if c.get("status") in ("queued", "rendering"):
             c.update(status="dropped", error=None)        # not made: gone, not shown as a failed clip
     _set(job, status="error", error=CANCELLED, stage="Cancelled", _final=True)
+    return job
+
+
+def pause(job) -> dict:
+    """Hold a video that is waiting or being made. What is done of it (the transcript, clips) is kept."""
+    if job.get("kind") == "live" or job.get("status") not in ("queued", "running"):
+        raise ValueError("Only a video that is still being made can be paused.")
+    if job["status"] == "queued":
+        _q.drop(job["id"])
+        _set(job, status="paused", stage="Paused", resume=True, _final=True)
+    else:
+        job["pause_asked"] = True             # its own worker stops it at the next step (_worker)
+        _set(job, stage="Pausing after this step", _final=True)
+    return job
+
+
+def carry_on(job) -> dict:
+    """Go on with a paused video from where it was, or try one again that stopped with an error."""
+    if job.get("kind") == "live" or job.get("status") == "running" and not job.get("pause_asked"):
+        raise ValueError("This video isn't paused.")
+    if job.get("status") == "running":        # it hadn't stopped yet
+        job.pop("pause_asked", None)
+        _set(job, stage="Going on", _final=True)
+        return job
+    if job.get("status") not in ("paused", "error"):
+        raise ValueError("This video isn't paused.")
+    if job.get("video_deleted"):
+        raise ValueError("The original video was deleted. Add it again to make new clips.")
+    again = ("error", "rendering", "dropped") if job.get("error") == CANCELLED else ("error", "rendering")
+    for k in ("pause_asked", "cancel_asked"):
+        job.pop(k, None)
+    for c in job["clips"]:
+        if c.get("status") in again:
+            c.update(status="queued", error=None)
+    _set(job, status="queued", stage="Waiting to go on", error=None, resume=True, _final=True)
+    _q.put(("job", job["id"], None), user=job["user"])
     return job
 
 
@@ -920,7 +974,7 @@ def layer_key(clip):
     """What the Studio's raw layer depends on: the clip's moment and its picture (not its captions or heading)."""
     look = clip.get("look") if isinstance(clip.get("look"), dict) else {}
     pic = {k: look.get(k) for k in ("layout", "cam", "cam_src", "cam_style", "game_src", "video")}
-    return [round(clip["start"], 2), round(clip["end"], 2), clip.get("template"), json.dumps(pic, sort_keys=True), "L2"]
+    return [round(clip["start"], 2), round(clip["end"], 2), clip.get("template"), json.dumps(pic, sort_keys=True), "L3"]
 
 
 def layers_ready(job, clip) -> bool:
@@ -940,7 +994,7 @@ def _drawn_words(job, clip) -> list:
     if heard and heard["a"] - 0.5 <= a and b <= heard["b"] + 0.5:
         return inside(heard["words"])
     if clip.get("fixed_words") and clip.get("fixed_for") == span:
-        return inside(clip["fixed_words"])
+        return inside(localbrain.unnumbered_words(clip["fixed_words"]))
     f = Path(job["dir"]) / "words.json"
     return inside(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else []
 
@@ -1094,6 +1148,51 @@ def studio_export(jid, cid, settings):
     return job
 
 
+def tighten(jid, cid):
+    """Cut the silences out of a clip (the Studio's cuts, so they can be undone there)."""
+    from . import clipstudio
+    job, clip = _clip_of(jid, cid)
+    if not clip or clip.get("status") != "done":
+        raise ValueError("This clip isn't made yet.")
+    st = clip.get("studio") or {}
+    if st.get("over"):
+        raise ValueError("This clip was edited in the Studio. Cut its silences there.")
+    words = [dict(w, s=w["s"] - clip["start"], e=w["e"] - clip["start"]) for w in _drawn_words(job, clip)]
+    quiet = clipstudio.silences(job, clip, words)
+    if not quiet:
+        raise ValueError("There is no silence longer than half a second in this clip.")
+    return studio_export(jid, cid, {**{k: st[k] for k in clipstudio.SETTINGS if k in st}, "cuts": (st.get("cuts") or []) + quiet})
+
+
+def make_shape(jid, cid, shape, size):
+    """The clip in another shape or size, made in the background (shapes.py). clip["shapes"]: what there is, and is coming."""
+    from . import shapes
+    job, clip = _clip_of(jid, cid)
+    if not clip or clip.get("status") != "done":
+        raise ValueError("This clip isn't made yet.")
+    if shape not in shapes.SHAPES or size not in shapes.allowed(job):
+        raise ValueError("Choose Square or Wide, and one of the sizes offered.")
+    key, ver = f"{shape}-{size}", clip.get("version", 0)
+    has = clip.setdefault("shapes", {})
+    if has.get(key, {}).get("state") == "making":
+        return job
+    has[key] = {"state": "making", "v": ver}
+    save(job)
+
+    def work():
+        with ctx.as_user(job["user"]):
+            try:
+                with _LAYER_SLOTS:
+                    f = shapes.draw(job, clip, shape, size, Path(job["dir"]) / "clips")
+                has[key] = {"state": "ready", "file": f, "v": ver}
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                has[key] = {"state": "error", "why": safe.friendly(e, 200), "v": ver}
+            save(job)
+    threading.Thread(target=work, daemon=True, name=f"shape-{cid}").start()
+    return job
+
+
 def _render_one(job, clip, words):
     d = Path(job["dir"])
     clip["status"] = "rendering"
@@ -1177,7 +1276,7 @@ def _render_one(job, clip, words):
                     pass
         elif clip.get("fixed_for") == span and clip.get("fixed_words") and not any(
                 roman.needs_roman(w.get("w", "")) for w in clip["fixed_words"]):
-            raw = clip["fixed_words"]          # already tidied for this exact span: no second AI call
+            raw = localbrain.unnumbered_words(clip["fixed_words"])          # already tidied for this exact span: no second AI call
         else:                                  # the AI couldn't listen, or the clip was moved past what it heard
             raw = [w for w in words if clip["start"] - 1 <= w["s"] <= clip["end"] + 1]
             try:
@@ -1208,8 +1307,11 @@ def _render_one(job, clip, words):
                 try:                              # the heading goes with them, into the same language
                     usage.set_context(job.get("creator"), job.get("title") or "")
                     own = bool((job.get("options") or {}).get("hook_text"))      # the person's own big text is never rewritten
-                    todo = clip.get("hook") if clip.get("hook_lang") != tl and not own else ""
-                    raw, hk = brain.translate_captions(raw, tl, job.get("title") or "", todo or "")
+                    todo = brain.heading_said(clip, tl) if clip.get("hook_lang") != tl and not own else ""
+                    # (our own engine translates from the words in their own letters: it knows those far better than
+                    # Hindi spelled in English ones)
+                    own_letters = [w for w in words if clip["start"] - 0.3 <= w["s"] < clip["end"]] if localbrain.in_use() and spoken in brain.ROMAN_SPOKEN else []
+                    raw, hk = brain.translate_captions(own_letters or raw, tl, job.get("title") or "", todo or "")
                     clip.update(trans_words=raw, trans_for=tkey)
                     if todo and hk and hk != todo:
                         clip.update(hook=hk[:80], hook_lang=tl)
@@ -1224,7 +1326,7 @@ def _render_one(job, clip, words):
                     and not (job.get("options") or {}).get("hook_text")):
                 try:
                     usage.set_context(job.get("creator"), job.get("title") or "")
-                    clip.update(hook=brain.translate_heading(clip["hook"], tl, job.get("title") or "")[:80], hook_lang=tl)
+                    clip.update(hook=brain.translate_heading(brain.heading_said(clip, tl), tl, job.get("title") or "")[:80], hook_lang=tl)
                 except Exception:  # noqa: BLE001
                     pass
         # the last word on it: whatever was said, nothing is drawn in Hindi or Urdu script
@@ -1605,7 +1707,7 @@ def _piece_again(job, clip):
             meta = media.probe(piece)
             break
         except Exception as e:  # noqa: BLE001
-            if i == len(PIECE_TRIES) - 1 or job.get("cancel_asked"):
+            if i == len(PIECE_TRIES) - 1 or job.get("cancel_asked") or job.get("pause_asked"):
                 raise RuntimeError(f"Could not fetch this part of the video. {safe.friendly(e, 400)}") from e
             media._yt_refused_until = 0.0
             media._ROUTE_REFUSED.clear()
@@ -1628,7 +1730,7 @@ def _fetch_piece(job, clip, full_audio):
     for i, wait in enumerate(PIECE_TRIES):
         if wait:
             time.sleep(wait)
-            if job.get("cancel_asked"):
+            if job.get("cancel_asked") or job.get("pause_asked"):
                 break
         clip.update(status="rendering" if clip.get("status") == "error" else clip.get("status"), error=None)
         _fetch_piece_once(job, clip, full_audio)
@@ -2174,6 +2276,12 @@ def _worker(quick_only=False):
                         save(job)
                         continue
                 render_one(job, clip, words)
+        except Paused:
+            job.pop("pause_asked", None)
+            for c in job["clips"]:
+                if c.get("status") == "rendering":
+                    c.update(status="queued", error=None)
+            _set(job, status="paused", stage="Paused", resume=True, _final=True)
         except Cancelled:
             for c in job["clips"]:
                 if c.get("status") in ("queued", "rendering"):

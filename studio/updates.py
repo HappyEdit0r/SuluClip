@@ -43,14 +43,14 @@ import httpx
 
 from . import config
 
-REPO = (config.env("SULUCLIP_UPDATE_REPO") or "kanwarjotsahota01-a11y/SuluClip").strip().strip("/")
+REPO = (config.env("SULUCLIP_UPDATE_REPO") or "HappyEdit0r/SuluClip").strip().strip("/")
 BRANCH = (config.env("SULUCLIP_UPDATE_BRANCH") or "main").strip()
 ON = config.env("SULUCLIP_UPDATE_CHECK", "1") != "0" and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", REPO))
 EVERY = 60
 API = (config.env("SULUCLIP_UPDATE_API") or "https://api.github.com").rstrip("/")
 SETUP_NAME = "SuluClip-Setup.exe"
 SETUP_EVERY = 300             # GitHub allows 60 of these questions an hour from one address
-_HOME = "kanwarjotsahota01-a11y/SuluClip"
+_HOME = "HappyEdit0r/SuluClip"
 # latest.json (the same shape as GitHub's answer about a release) and the setup file, on SuluClip's website. The address is
 # not linked anywhere. Not used by a copy that was pointed at another repository.
 FEED = (config.env("SULUCLIP_UPDATE_FEED") or ("https://suluclip.vercel.app/updates/516309bc2babbd5cf44d1295"

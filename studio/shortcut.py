@@ -75,3 +75,58 @@ def create(port: int, folder: str = "") -> list:
                        f"Exec=sh -c {shlex.quote(run)}\nIcon={config.ROOT / 'web/brand/favicon.svg'}\nTerminal=false\n", encoding="utf-8")
     out.chmod(0o755)
     return [str(out)]
+
+
+# ---------------------------------------------------------------- Start with Windows (off until switched on, on the AI page)
+_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def autostart():
+    """Is SuluClip started when you sign in to Windows? None where that isn't offered (not Windows)."""
+    if os.name != "nt":
+        return None
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
+            return str(config.ROOT / "start.py").lower() in str(winreg.QueryValueEx(k, "SuluClip")[0]).lower()
+    except OSError:
+        return False
+
+
+def set_autostart(on: bool) -> None:
+    """Only for this Windows account, in the list that Task Manager shows under Startup apps."""
+    if os.name != "nt":
+        raise RuntimeError("Only on Windows.")
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
+        if on:
+            winreg.SetValueEx(k, "SuluClip", 0, winreg.REG_SZ, subprocess.list2cmdline([_target(), str(config.ROOT / "start.py"), "--background"]))
+        else:
+            try:
+                winreg.DeleteValue(k, "SuluClip")
+            except FileNotFoundError:
+                pass
+    if on:                                         # looked after from now on, not only after the next sign-in
+        subprocess.Popen([_target(), str(config.ROOT / "start.py"), "--background"], cwd=config.ROOT, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+_only = []
+
+
+def only_one(name: str) -> bool:
+    """True for the first program that asks with this name (for this SuluClip folder), until it ends."""
+    f = open(config.DATA_DIR / f"{name}.lock", "a+")  # noqa: SIM115 - held until this program ends
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return False
+    _only.append(f)
+    return True

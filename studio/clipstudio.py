@@ -212,6 +212,28 @@ def shift(clip, d, dur) -> dict:
     return st
 
 
+def silences(job, clip, words) -> list:
+    """The quiet stretches of a made clip, longer than half a second, where nobody speaks and nothing is heard (a game's
+    noise counts as something): [[from, to]] on the plain clip's clock, a little shorter so no word is clipped."""
+    f = base(job, clip) if base(job, clip).is_file() else _dir(job) / clip["file"]
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(f), "-af", "silencedetect=noise=-34dB:d=0.5", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=media.NO_WINDOW)
+    dur = max(0.5, clip["end"] - clip["start"])
+    a = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", r.stderr)]
+    b = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", r.stderr)] + [dur]
+    out = []
+    for s, e in zip(a, b):
+        s, e = max(0.0, s), min(dur, e)
+        for w in sorted(words, key=lambda w: w["s"]):         # a word said there after all: only what is before and after it
+            if w["e"] > s and w["s"] < e:
+                if w["s"] - s > 0.5:
+                    out.append([s, w["s"]])
+                s = max(s, w["e"])
+        if e - s > 0.5:
+            out.append([s, e])
+    return [[round(s + (0.12 if s > 0 else 0), 2), round(e - (0.12 if e < dur else 0), 2)] for s, e in out]
+
+
 def _dir(job) -> Path:
     return Path(job["dir"]) / "clips"
 

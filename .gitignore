@@ -21,6 +21,7 @@ CLAUDE.local.md
 .vscode/
 .idea/
 *.bat
+!*-SuluAI.bat
 !SuluClip.bat
 Thumbs.db
 .DS_Store

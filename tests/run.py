@@ -27,6 +27,7 @@ def main() -> int:
            "SULUCLIP_SMTP_HOST": "", "SULUCLIP_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
            "SULUCLIP_AI_KEY": "", "SULUCLIP_AI_KEY_FILE": "", "SULUCLIP_AI_MODELS": "",
+           "SULUCLIP_LOCAL_ONLY": "0",     # most tests talk to a stand-in outside service; tests/test_engine.py covers Local only
            "SULUCLIP_UPLOAD_PART_MB": "5", "SULUCLIP_MAX_UPLOAD_MB": "64"}
     log = data / "server.log"
     failed = []
@@ -53,16 +54,25 @@ def main() -> int:
                 ("a day-long video in little memory", ["tests/test_longvideo.py"]),
                 ("deleting and bulk actions", ["tests/test_delete.py"]),
                 ("saving a video when Windows says busy", ["tests/test_jobsave.py"]),
+                ("pausing, going on, trying again", ["tests/test_pause.py"]),
                 ("your own big text on the clips", ["tests/test_bigtext.py"]),
                 ("hashtags made without an AI", ["tests/test_hashtags.py"]),
                 ("big uploads in pieces", ["tests/test_upload_parts.py", BASE]),
                 ("AI services", ["tests/test_ai.py"]),
+                ("SULU AI Engine and Local only", ["tests/test_engine.py"]),
+                ("finding clips with SULU AI Engine", ["tests/test_localbrain.py"]),
+                ("private access for two people", ["tests/test_private.py"]),
                 ("the frame that follows the speaker", ["tests/test_track.py"]),
                 ("AI model lists and Save-and-test failures", ["tests/test_ai_catalog.py"]),
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
+                ("Hindi speech as Punjabi captions", ["tests/test_punjabi.py"]),
+                ("words as heard, made clean; Hindi or Punjabi", ["tests/test_heard.py"]),
+                ("upright streams: the camera bigger, nothing stretched", ["tests/test_stacked.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),
+                ("captions as SRT and VTT files", ["tests/test_subtitles.py"]),
+                ("your own words, silences cut, square and wide", ["tests/test_shapes.py"]),
                 ("caption fonts: each bundled with its licence and really drawn", ["tests/test_fonts.py"]),
                 ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),
                 ("every post credits the streamer", ["tests/test_credit.py"]),

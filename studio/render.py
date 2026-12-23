@@ -1,4 +1,5 @@
 """Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+import math
 import os
 import re
 import shutil
@@ -8,7 +9,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates, track
+from . import config, engine, facecam, roman, split, templates, track
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -29,7 +30,8 @@ HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF
 # (heavy, rounded faces made for screens: the calligraphic Nastaliq and the thin Devanagari read badly on a video)
 SCRIPT_FONTS = {"ur": ("Noto Sans Arabic ExtraBold", "NotoSansArabic-ExtraBold.ttf", 1.0), "hi": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", 1.0),
                 # Punjabi in Gurmukhi (Mukta Mahee, SIL OFL 1.1, by Ek Type)
-                "pa": ("Mukta Mahee ExtraBold", "MuktaMahee-ExtraBold.ttf", 1.0),
+                # (its letters are small for their size: drawn larger, to read as easily on a phone as the others)
+                "pa": ("Mukta Mahee ExtraBold", "MuktaMahee-ExtraBold.ttf", 1.25),
                 # Vietnamese is written in Latin letters, but most caption fonts have none of its own (ơ, ư, the stacked
                 # tones), so it is drawn in Be Vietnam Pro (SIL OFL 1.1, from Google Fonts)
                 "vi": ("Be Vietnam Pro Bold", "BeVietnamPro-Bold.ttf", 1.0)}
@@ -548,10 +550,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def build_ass(words, start, end, hook, style_name, highlight, hook_y, cap_y, note="", info=None, show_hook=True, hook_look=None,
-              script="", places=None, hook_at=0.0) -> str:
+              script="", places=None, hook_at=0.0, scaled=None) -> str:
     """style_name: a template's caption settings (dict), or one of the old style names. script: "ur", "hi" or "pa" when
     the captions are in Urdu, Hindi or Punjabi (Gurmukhi) script. places: where the captions go over time, when the layout changes."""
-    st = _cap_style(style_name)
+    st = dict(scaled) if scaled else _cap_style(style_name)      # scaled: that style made for another shape (shapes.py)
     if script in SCRIPT_FONTS:
         name, _f, grow = SCRIPT_FONTS[script]
         st.update(font=name, size=int(st["size"] * grow), upper=False)
@@ -811,6 +813,39 @@ def cam_plan(dst, src_box, src_w, src_h):
             "seam": by + bh if by == 0 else by}
 
 
+STACK_CAM = 0.42        # how much of the clip's height the camera gets, for a stream that has it above the game
+STACK_ZOOM = 1.75       # but never enlarged more than this over the whole strip: she would lose her head and shoulders
+
+
+def stacked_plan(st, src_w, src_h):
+    """An upright stream with a camera strip above (or below) the game (facecam.stacked), put together again with a
+    bigger camera: (the cam as cam_plan gives it, the game's crop). Nothing is stretched: the camera strip is enlarged
+    evenly and only its sides are cut off, the game likewise at its top and bottom. None when the camera already is
+    as big as that."""
+    c, g = st["cam"], st["game"]
+    ch, cw = src_h * c["h"], src_w * c["w"]
+    whole = W * ch / cw                                  # its height at the full width, as it is in the stream
+    bh = _even(min(H * STACK_CAM, whole * STACK_ZOOM))
+    if bh < whole * 1.1:
+        return None
+    sh = int(ch + 0.01) // 2 * 2
+    sw = min(_even(sh * W / bh), src_w)
+    # Which part of the strip's width: signs and counters sit against its sides, so a cut through the middle of one is
+    # avoided by keeping the whole of one side, as long as the face isn't pushed to the edge by that; else the face
+    # is in the middle.
+    share, fx = sw / src_w, st["face"][0]
+    sides = [(abs((fx - x) / share - 0.5), x) for x in (0.0, 1 - share)]
+    off, x = min(sides)
+    if off > 0.22:
+        x = min(max(fx - share / 2, 0.0), 1 - share)
+    sx, sy = min(_even(src_w * x) if x > 0 else 0, src_w - sw), math.ceil(src_h * c["y"] / 2 - 0.01) * 2
+    top = st["top"]
+    cam = {"bx": 0, "by": 0 if top else H - bh, "bw": W, "bh": bh, "sx": sx, "sy": sy, "sw": sw, "sh": min(sh, src_h - sy), "stack": True,
+           "seam": bh if top else H - bh, "again": True}
+    gy = math.ceil(src_h * g["y"] / 2 - 0.01) * 2
+    return cam, f"crop={src_w // 2 * 2}:{(round(src_h * (g['y'] + g['h'])) - gy) // 2 * 2}:0:{gy},"
+
+
 QUALITIES = (1080, 1440, 2160)
 SLACK = 1.4          # how much a part may be enlarged and still look sharp
 
@@ -877,7 +912,9 @@ def cam_filter(cam, layout, fg_h, crop="", frame=None):
     fps = config.OUT_FPS
     if cam["stack"]:
         gy, gh = (cam["bh"], H - cam["bh"]) if cam["by"] == 0 else (0, cam["by"])
-        game = (f"[s0]{crop}setpts=PTS-STARTPTS,fps={fps},format=yuv420p,scale={W}:{gh}:force_original_aspect_ratio=increase,crop={W}:{gh},"
+        game = (f"[s0]{crop}setpts=PTS-STARTPTS,fps={fps},format=yuv420p,scale={W}:{gh}:force_original_aspect_ratio=increase,"
+                # (put together again: more off the bottom than the top, where games write their key hints)
+                f"crop={W}:{gh}{':(iw-ow)/2:(ih-oh)*0.3' if cam.get('again') else ''},"
                 f"pad={W}:{H}:0:{gy}:black,setsar=1[vg];")
     else:
         game = _filter(layout, fg_h).replace("[0:v]", "[s0]" + crop, 1).replace("[v0];", "[vg];")
@@ -909,6 +946,23 @@ def _logo(logo, n):
 
 
 _qsv_ok = None
+_nvenc_ok = None          # an NVIDIA card's own video encoder: tried first, and not again once it has failed
+
+
+def encoders() -> list:
+    """The ways to write the video here, the quickest first: the graphics card's own encoder, then the processor, which
+    always works. [(name, ffmpeg's settings, starting with the pixel format)]"""
+    global _nvenc_ok
+    if _nvenc_ok is None and not engine.gpu_now():
+        _nvenc_ok = False                                 # no NVIDIA card here
+    out = []
+    if _nvenc_ok is not False:
+        out.append(("nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0"]))
+    if _qsv_ok is not False:
+        out.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
+    return out + [("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"])]
+
+
 RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
 
 
@@ -951,6 +1005,15 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
     if follow:
         layout = "track"
     cam = None if podcast or follow else cam_plan(look.get("cam"), look.get("cam_src") or extras.get("cam"), src_w, src_h)   # drawn on the style, else found
+    if not cam and not gs and not podcast and not follow and look["layout"] != "fit" and src_h > src_w * 1.3:
+        try:                              # an upright stream with a small camera strip: the camera gets bigger
+            strip = facecam.stacked(src)
+            again = stacked_plan(strip, src_w, src_h) if strip else None
+        except Exception:  # noqa: BLE001 - shown as it is in the stream
+            traceback.print_exc()
+            again = None
+        if again:
+            cam, crop = again
     # The gameplay layout: the webcam (found in pixels of the source, clip["facecam"]) over the game where the
     # settings put it (by default on the left), with the heading moved below it if they overlap. With a style's
     # own cam box, that box is used instead.
@@ -961,6 +1024,8 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
     if cam and cam["stack"]:              # cam above or below the game: captions on the line between, heading in the game
         cap_y = cam["seam"]
         hook_y = H - 380 if cam["by"] == 0 else 300
+        if cam.get("again"):              # just inside the game, so the words never cover the streamer
+            cap_y += 105 if cam["by"] == 0 else -105
     places = split.cap_places(podcast) if podcast and look["cap"]["y"] is None else None
     if look["cap"]["y"] is not None:                     # the template puts the captions somewhere of its own
         cap_y = int(H * look["cap"]["y"] / 100)
@@ -1092,7 +1157,7 @@ def _pieces(work, src, name, start, dur, more, fc_of, k, meta):
 
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
                info, extras, meta, picture="") -> dict:
-    global _qsv_ok
+    global _qsv_ok, _nvenc_ok
     (work / f"{name}.ass").write_text(ass, encoding="utf-8")
     (work / "f").mkdir()
     for f in config.FONTS_DIR.glob("*.ttf"):
@@ -1135,16 +1200,13 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         if v:
             base += ["-metadata", f"{k}={v}"]
     base += ["-movflags", "+faststart", "-pix_fmt"]
-    encoders = []
-    if _qsv_ok is not False:
-        encoders.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
-    encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
+    tries = encoders()
     err, ok = None, False
     head = f"fps={config.OUT_FPS},"
     # In pieces only with the encoder every piece can share (the hardware one is tried once first), a graph of the
     # usual shape, no moving picture, and a clip long enough to be worth it.
     moving = bool(logo) and Path(str(logo.get("path", ""))).suffix.lower() in (".gif", ".webm", ".mov")
-    k = 1 if (picture or moving or _qsv_ok is not False or end - start < 8 or fc.count(head) != 1 or fc.count(caps) != 1) \
+    k = 1 if (picture or moving or _nvenc_ok is not False or _qsv_ok is not False or end - start < 8 or fc.count(head) != 1 or fc.count(caps) != 1) \
         else spare_pieces()
     if k > 1:
         def fc_of(off, n0, n1):      # this piece's graph: the clip's frames n0..n1 only, the captions and emoji on the clip's clock
@@ -1169,17 +1231,21 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         finally:
             with _pieces_lock:
                 _pieces_out -= k
-    for label, enc in ([] if ok else encoders):
+    for label, enc in ([] if ok else tries):
         p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
         if p.returncode == 0:
             if label == "qsv":
                 _qsv_ok = True
+            elif label == "nvenc":
+                _nvenc_ok = True
             ok = True
             break
         err = p.stderr[-1200:]
         if label == "qsv":
             _qsv_ok = False
+        elif label == "nvenc" and not _nvenc_ok:          # it worked before: a passing trouble (its memory was full), not a missing encoder
+            _nvenc_ok = False
     if not ok:
         raise RuntimeError(f"Render failed: {err}")
     cover_t = min(1.2, (end - start) / 2)

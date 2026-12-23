@@ -268,7 +268,7 @@ $("camSave").onclick = () => { camFor.cam = cam; camFor.layout = "cam"; camFor.d
 })();
 
 // The Windows download is only offered when its page can really be opened by everyone.
-fetch("https://api.github.com/repos/kanwarjotsahota01-a11y/SuluClip/releases/latest").then(r => { $("winGet").hidden = !r.ok; }).catch(() => {});
+fetch("https://api.github.com/repos/HappyEdit0r/SuluClip/releases/latest").then(r => { $("winGet").hidden = !r.ok; }).catch(() => {});
 keyLook(); $("go").disabled = true;
 if (ai.key) fillModels(ai.key).then(() => { ai.model = $("model").value; }).catch(x => { if (x.fatal) trouble(x.message, ["Check my key", () => $("keyBtn").click()]); });
 if (!("VideoEncoder" in window)) $("openErr").textContent = "This browser can't make video files. Use the newest Chrome, Edge or Safari.";

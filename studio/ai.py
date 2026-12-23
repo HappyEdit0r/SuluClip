@@ -28,10 +28,11 @@ import threading
 
 import httpx
 
-from . import config
+from . import config, engine
 
 # name -> (label shown on the pages, address, how it is spoken to, where to get a key, an example model id)
 PROVIDERS = {
+    "sulu": ("SULU AI Engine", "", "sulu", "", ""),          # SuluClip's own, on this computer (engine.py): no key, no cost
     "gemini": ("Gemini", "https://generativelanguage.googleapis.com/v1beta/models", "gemini", "https://aistudio.google.com/apikey", "gemini-3.5-flash-lite"),
     "openai": ("OpenAI", "https://api.openai.com/v1", "openai", "https://platform.openai.com/api-keys", "gpt-4o-mini"),
     "xai": ("Grok", "https://api.x.ai/v1", "openai", "https://console.x.ai", "grok-4"),
@@ -51,7 +52,7 @@ PROVIDERS = {
     "custom": ("Custom (OpenAI-compatible)", "", "openai", "", ""),
 }
 ALIASES = {"google": "gemini", "grok": "xai", "claude": "anthropic", "local": "ollama"}
-NO_KEY = {"ollama", "lmstudio", "custom"}       # a model running on your own machine needs no key
+NO_KEY = {"sulu", "ollama", "lmstudio", "custom"}       # a model running on your own machine needs no key
 
 # How much a model may say about one picture. The answer itself is one short line ("CAM x=..% y=..%"), so
 # the room here is for a model that thinks before it answers: a thinking model can spend a few hundred
@@ -85,7 +86,20 @@ def _from_dashboard() -> dict:
 
 
 def current() -> dict:
-    """Provider, models, address and key: what the dashboard saved, or else what .env says."""
+    """Provider, models, address and key in use. With Local only on that is SULU AI Engine and nothing else, whatever
+    outside service was saved: this is the one place every AI call gets its service from, so nothing can slip past it.
+    With Local only off it is the saved service, or the engine when none was ever chosen."""
+    if engine.local_only():
+        return {"provider": "sulu", "models": [engine.model_id()], "base_url": "", "key": ""}
+    s = saved()
+    if not s["provider"] and engine.installed():
+        return {"provider": "sulu", "models": [engine.model_id()], "base_url": "", "key": ""}
+    return s
+
+
+def saved() -> dict:
+    """The outside service that was set up: what the dashboard saved, or else what .env says. Kept as it is while Local
+    only is on; just not used."""
     d = _from_dashboard()
     p = str(d.get("provider") or config.AI_PROVIDER or "").strip().lower()
     return {"provider": ALIASES.get(p, p),
@@ -117,25 +131,27 @@ def base_url() -> str:
 
 def ready() -> bool:
     c = current()
+    if c["provider"] == "sulu":
+        return engine.installed()
     return bool(c["provider"] in PROVIDERS and c["models"] and base_url() and (c["key"] or c["provider"] in NO_KEY))
 
 
 def public() -> dict:
     """What the settings page may see. The key itself never leaves the server: only whether there is one, and
     its last four characters so the owner can tell which key it is."""
-    c = current()
+    c = saved()
     return {"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "has_key": bool(c["key"]),
             "key_hint": c["key"][-4:] if len(c["key"]) >= 12 else "", "ready": ready(), "label": label(),
-            "saved_here": bool(_from_dashboard().get("provider")),
+            "saved_here": bool(_from_dashboard().get("provider")), "in_use": provider(), "local_only": engine.local_only(),
             "providers": [{"id": k, "label": v[0], "address": v[1], "needs_key": k not in NO_KEY, "key_url": v[3], "example": v[4]}
-                          for k, v in PROVIDERS.items()]}
+                          for k, v in PROVIDERS.items() if k != "sulu"]}
 
 
 def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
     """Save the choice made in the dashboard. `new_key` None keeps the key that is already there (the page never
     has it to send back); an empty string removes it."""
     p = ALIASES.get(str(provider_id or "").strip().lower(), str(provider_id or "").strip().lower())
-    if p not in PROVIDERS:
+    if p not in PROVIDERS or p == "sulu":
         raise ValueError("Choose one of the AI services in the list.")
     if isinstance(model_ids, str):
         model_ids = model_ids.split(",")
@@ -149,7 +165,7 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
         raise ValueError("The address has to start with http:// or https://")
     if p == "custom" and not address:
         raise ValueError("A custom service needs its address, for example http://127.0.0.1:1234/v1")
-    old = current()
+    old = saved()
     k = old["key"] if new_key is None and old["provider"] == p else str(new_key or "").strip()[:400]
     if not k and p not in NO_KEY:
         raise ValueError("Paste the key for this service.")
@@ -168,7 +184,7 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
 
 def remove_key() -> dict:
     """Forget the key. The service and model stay chosen; an empty key is saved, so one in .env isn't used either."""
-    c = current()
+    c = saved()
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
@@ -182,9 +198,11 @@ def remove_key() -> dict:
 
 def list_models(provider_id=None, address=None, with_key=None) -> list:
     """The model ids a service offers, so the settings page can show a list to pick from."""
-    c = current()
+    if engine.local_only():
+        raise ValueError("Local only is on, so SuluClip doesn't contact outside AI services. Switch it off first.")
+    c = saved()
     p = ALIASES.get(str(provider_id or c["provider"]).lower(), str(provider_id or c["provider"]).lower())
-    if p not in PROVIDERS:
+    if p not in PROVIDERS or p == "sulu":
         raise ValueError("Choose one of the AI services in the list.")
     k = str(with_key or "").strip() or (c["key"] if c["provider"] == p else "")
     base = str(address or "").strip().rstrip("/") or (c["base_url"] if c["provider"] == p else "") or PROVIDERS[p][1]
@@ -300,7 +318,8 @@ def test() -> dict:
     chosen model is tried in turn, as clipping does, so a retired first choice does not stop a working one."""
     ms = models()
     if not ready():
-        raise ValueError("Save a service, a model and a key first.")
+        raise ValueError("SULU AI Engine isn't set up yet. Press Set up first." if provider() == "sulu" else
+                         "Save a service, a model and a key first.")
     import time
     failed, busy = None, None
     for model in ms:
@@ -386,6 +405,13 @@ def explain(e, about: str = "") -> str:
     text, low = str(e), str(e).lower()
     who = ALIASES.get(about, about) if about else provider()      # the service being asked about
     service = PROVIDERS.get(who, ("The AI service",))[0]
+    if who == "sulu":
+        if isinstance(e, httpx.TimeoutException):
+            return ("SULU AI Engine needed too long for this answer. Choose the Fast mode on the AI page, or close programs that "
+                    "keep the computer busy.")
+        if isinstance(e, httpx.HTTPError):
+            return "SULU AI Engine stopped while it was answering. Press Repair on the AI page if it happens again."
+        return text if not isinstance(e, AIError) else "SULU AI Engine couldn't answer that. Press Repair on the AI page if it happens again."
     if who == "ollama" and isinstance(e, httpx.ReadTimeout):
         # Ollama was reached and started answering: it is running, just too slow for the work given to it
         return ("Ollama is running but answers too slowly for this many recordings at once. Record fewer streams, "
@@ -537,6 +563,8 @@ def call(model: str, prompt: str, schema: dict, timeout: float | None = None, te
     for the models that can look at them. `thinking` is only understood by Gemini (a number is a thinking
     budget, a word a thinking level) and is left out for every other service."""
     how = PROVIDERS[provider()][2]
+    if how == "sulu":
+        return _sulu(prompt, schema, timeout, temperature, images=images)
     if how == "gemini":
         return _gemini(model, prompt, schema, timeout, temperature, images=images, thinking=thinking)
     return {"openai": _openai, "anthropic": _anthropic}[how](model, prompt, schema, timeout, temperature, images=images)
@@ -635,7 +663,7 @@ def see(prompt: str, image: bytes, timeout: float | None = None) -> tuple[str, i
     Nothing is broken by a service that cannot look at pictures, or a model that is only text: the answer
     comes back empty, or says something the caller does not understand, and the caller carries on without
     it. The picture is a JPEG, passed as base64 inside the ordinary message."""
-    if not ready() or not image or not models():
+    if not ready() or not image or not models() or provider() == "sulu":      # the engine's models only read words
         return "", 0, 0
     model = models()[0]
     b64 = base64.b64encode(image).decode()
@@ -834,6 +862,58 @@ def _openai(model, prompt, schema, timeout=None, temperature=0.4, images=None):
             raise Unreadable("The model ran out of room before it answered (it may be a model that thinks first). "
                              "Choose a model that doesn't, such as qwen2.5 or llama3.1, on the AI page.", sent, wrote)
         raise Unreadable("The model sent back an empty answer.", sent, wrote)
+    return _parse(text), sent, wrote
+
+
+_engine_gate = threading.Lock()        # the engine answers one question at a time
+ENGINE_ANSWER_TOKENS = 3000
+
+
+def _sulu(prompt, schema, timeout=None, temperature=0.4, images=None):
+    """Ask SULU AI Engine. The shape of the answer is enforced while it writes, so what comes back is always the JSON
+    asked for. An engine that stops in the middle is started again and asked once more. Nothing here ever tries an outside
+    service instead."""
+    import time
+    live = timeout is not None              # only a live recording passes a time limit: it must never be held up
+    if live and not engine.running():
+        engine.start_soon()
+        raise Busy("SULU AI Engine is starting, so this check was skipped.")
+    if images:
+        prompt += "\n\n(The pictures can't be shown to you. Go by the words only.)"
+    shape = {"type": "object", "properties": {"items": _json_schema(schema)}, "required": ["items"]}
+    body = {"model": engine.model_id(), "stream": False, "temperature": temperature, "max_tokens": ENGINE_ANSWER_TOKENS,
+            "messages": [{"role": "user", "content": _wrapped(prompt, schema)}], "chat_template_kwargs": {"enable_thinking": False},
+            "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": shape}}}
+    began = time.monotonic()
+    if not _engine_gate.acquire(timeout=timeout / 2 if live else -1):
+        raise Busy("SULU AI Engine was busy with something else, so this check was skipped.")
+    try:
+        for attempt in (1, 2):
+            try:
+                with engine.using():
+                    r = httpx.post(engine.address() + "/chat/completions", json=body, trust_env=False,
+                                   headers={"Authorization": f"Bearer {engine.token()}"},
+                                   timeout=max(1.0, timeout - (time.monotonic() - began)) if live else 1200)
+                break
+            except httpx.TimeoutException:
+                raise
+            except httpx.HTTPError:
+                if live or attempt == 2:
+                    raise
+    finally:
+        _engine_gate.release()
+    if r.status_code == 400 and "context" in r.text.lower():
+        raise Unreadable("That was more text than SULU AI Engine can read in one go.")
+    if r.status_code != 200:
+        raise AIError(f"HTTP {r.status_code} {r.text[:300].replace(engine.token() or chr(0), '<key>')}")
+    data = r.json()
+    engine.note_timings(data.get("timings") or {})
+    u = data.get("usage") or {}
+    sent, wrote = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+    first = (data.get("choices") or [{}])[0]
+    text = _without_thinking((first.get("message") or {}).get("content"))
+    if not text or first.get("finish_reason") == "length":
+        raise Unreadable("SULU AI Engine ran out of room before its answer was finished.", sent, wrote)
     return _parse(text), sent, wrote
 
 
