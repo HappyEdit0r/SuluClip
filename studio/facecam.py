@@ -862,3 +862,125 @@ def clean(box):
         return None
     w, h = max(0.03, min(w, 1 - x)), max(0.03, min(h, 1 - y))
     return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+
+
+# ---------------------------------------------------------------- upright streams: the camera above (or below) the game
+# Streams made for phones are upright already, with the streamer in a strip across the top and the game under it. Shown as
+# they are, the streamer gets less than a third of the screen. Finding the line between the two lets the clip be put
+# together again with a bigger camera (render.stacked_plan).
+UP_W, UP_H = 180, 320       # the small upright grid the line is looked for on
+SEAM_FROM, SEAM_TO = 0.16, 0.60          # a camera strip is between these parts of the height
+SEAM_SHARE = 0.55           # how much of the line's width must be a sharp step in the picture, in most frames
+_stacked: dict = {}
+
+
+def _upright(path, n=14) -> list:
+    """Grey frames of an upright video, spread over it, on the small upright grid."""
+    out, dur = [], _duration(path)
+    for t in ([dur * (i + 0.5) / n for i in range(n)] if dur > 1 else [0.0]):
+        try:
+            raw = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1", "-vf", f"scale={UP_W}:{UP_H}",
+                                  "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"], capture_output=True, timeout=30, creationflags=_no_window()).stdout
+        except (subprocess.SubprocessError, OSError):
+            continue
+        if len(raw) == UP_W * UP_H:
+            out.append(np.frombuffer(raw, np.uint8).reshape(UP_H, UP_W))
+    return out
+
+
+def _seam(frames) -> int | None:
+    """The row (on the small grid) of a straight line across the whole width that is there in most frames, or None."""
+    share = []
+    for f in frames:
+        g = f.astype(np.int16)
+        step = np.abs(g[1:] - g[:-1])
+        step = np.maximum(step[1:], step[:-1])             # a line blurred over two rows is still one line
+        share.append((step > 9).mean(axis=1))
+    s = np.percentile(np.stack(share), 35, axis=0)
+    best, at = 0.0, None
+    for a, b in ((SEAM_FROM, SEAM_TO), (1 - SEAM_TO, 1 - SEAM_FROM)):
+        for y in range(int(a * UP_H), int(b * UP_H)):
+            around = np.median(np.concatenate([s[max(0, y - 24):y - 4], s[y + 5:y + 25]])) if y > 28 else 1.0
+            if s[y] >= SEAM_SHARE and s[y] > around * 1.6 and s[y] > best:
+                best, at = float(s[y]), y + 1
+    return at
+
+
+def _exact_seam(path, row, h, n=8) -> tuple[int, int]:
+    """The same line in the video's own rows: (the last row that is camera only + 1, the first row that is game only)."""
+    y, dur = row / UP_H * h, _duration(path)
+    reach = max(4, round(h / UP_H * 2) + 2)
+    top = max(0, int(y) - reach)
+    rows, share = min(2 * reach, h - top), []
+    for t in [dur * (i + 0.5) / n for i in range(n)]:
+        try:
+            raw = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1", "-vf",
+                                  f"format=gray,crop=iw:{rows}:0:{top}:exact=1,scale={UP_W}:{rows}", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"],
+                                 capture_output=True, timeout=30, creationflags=_no_window()).stdout
+        except (subprocess.SubprocessError, OSError):
+            continue
+        if len(raw) == UP_W * rows:
+            share.append((np.abs(np.diff(np.frombuffer(raw, np.uint8).reshape(rows, UP_W).astype(np.int16), axis=0)) > 9).mean(axis=1))
+    if not share:
+        return round(y) - 2, round(y) + 2
+    m = np.percentile(np.stack(share), 35, axis=0)          # m[i]: the step between rows i and i + 1
+    if m.max() < 0.3:
+        return round(y) - 2, round(y) + 2
+    strong = np.nonzero(m > m.max() * 0.6)[0]
+    near = strong[np.abs(strong - int(m.argmax())) <= 2]
+    return top + int(near.min()) + 1, top + int(near.max()) + 1
+
+
+def stacked(path) -> dict | None:
+    """An upright video that is a camera strip and a game, one above the other: {"cam": its box, "game": the other's
+    (shares of the frame), "face": the middle of the streamer's face in the frame (x, y, width), "top": is the camera
+    above?}. None for anything else: a wide video, a camera that fills the screen, or no face in either part."""
+    key = str(path)
+    try:
+        key += f"|{Path(path).stat().st_mtime_ns}"
+    except OSError:
+        return None
+    if key in _stacked:
+        return _stacked[key]
+    found = None
+    w, h = _size(path)
+    if w and h and h > w * 1.3 and _cv2() is not None:
+        frames = _upright(path)
+        row = _seam(frames) if len(frames) >= 4 else None
+        if row:
+            for top in (True, False) if row <= UP_H / 2 else (False, True):
+                y, part = (0.0, row / UP_H) if top else (row / UP_H, 1 - row / UP_H)
+                if part > SEAM_TO + 0.02:
+                    continue
+                faces = [f for f in _strip_faces(path, y, part) if f]
+                if len(faces) >= 4:
+                    fx, fy, fw = (float(np.median([f[i] for f in faces])) for i in range(3))
+                    a, b = _exact_seam(path, row, h)         # above the line, and below it (a blurred line is in neither)
+                    upper, lower = {"x": 0.0, "y": 0.0, "w": 1.0, "h": a / h}, {"x": 0.0, "y": b / h, "w": 1.0, "h": 1 - b / h}
+                    cam, game = (upper, lower) if top else (lower, upper)
+                    found = {"cam": cam, "game": game, "face": (fx, y + fy * part, fw), "top": top}
+                    break
+    if len(_stacked) > 200:
+        _stacked.clear()
+    _stacked[key] = found
+    return found
+
+
+def _strip_faces(path, y, part, n=12) -> list:
+    """The largest face in the strip from y, `part` of the height tall, in frames spread over the video:
+    (x of its middle, y of its middle, width) as shares of the strip."""
+    dur, grays = _duration(path), []
+    for t in [dur * (i + 0.5) / n for i in range(n)]:
+        try:
+            raw = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1", "-vf",
+                                  f"crop=iw:ih*{part:.4f}:0:ih*{y:.4f},scale={FW}:{FH}", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"],
+                                 capture_output=True, timeout=30, creationflags=_no_window()).stdout
+        except (subprocess.SubprocessError, OSError):
+            continue
+        if len(raw) == FW * FH:
+            grays.append(np.frombuffer(raw, np.uint8).reshape(FH, FW))
+    out = []
+    for fs in _faces(grays):
+        f = max(fs, key=lambda f: f[2], default=None)
+        out.append(((f[0] + f[2] / 2) / FW, (f[1] + f[3] / 2) / FH, f[2] / FW) if f else None)
+    return out

@@ -37,6 +37,25 @@ GOOD = {
 }
 
 
+# made-up lines in the way a Hindi streamer talks, with the kind of mistakes a speech model makes
+SAID = ["अरे बाप रे ये दरवाज़ा किसने खोला", "भैया मेरी मौत का तांडव होने वाला है", "स्लंडीना को मत बुलाना बस", "दादी जी प्लीज़ गलती हो गई", "मुझे बचा लो कोई",
+        "चलो चलो जल्दी भागो यहाँ से", "व्हाइट बटन कहाँ है यार", "ये तो मेरे पीछे ही आ रही है", "चैट तुम लोग बताओ अब क्या करूँ", "मैंने कहा था ना ऊपर मत जाओ",
+        "गोलियां भी मिल गई वाह", "अब तो पक्का मर गए", "हम दोनों साथ में भागेंगे", "रुको मैं छुप जाती हूँ", "थैंक यू सो मच सब्सक्राइब करने के लिए"]
+
+
+def translations():
+    """Hindi captions in Punjabi, both ways of writing it, and in English."""
+    for lang in ("pa", "rpa", "en"):
+        t = time.time()
+        got = localbrain.translate(SAID, lang, "Hindi")
+        print(f"\n{lang}: {len(got)} of {len(SAID)} lines in {time.time() - t:.0f} s", flush=True)
+        for a, b in zip(SAID, got):
+            print("   ", a, " => ", b, flush=True)
+    words = [{"w": w, "s": round(i * 0.4, 2), "e": round(i * 0.4 + 0.35, 2)} for i, w in enumerate(" ".join(SAID[:6]).split())]
+    out, hook = brain.translate_captions(words, "rpa", "Granny stream", "Dadi ji please galti ho gayi")
+    print("\nas captions:", " ".join(w["w"] for w in out), "| heading:", hook, flush=True)
+
+
 def talk(lang, minutes):
     """(words with times, the good moments as (start, end), loudness each second)"""
     r, words, spots, t = random.Random(7), [], [], 0.0
@@ -74,6 +93,9 @@ def main():
         t = time.time()
         engine.setup(mode)
         print(f"setup, with the download: {time.time() - t:.0f} s; measured: {engine.measured()}", flush=True)
+        if only and only[0] == "translate":
+            translations()
+            continue
         real = ai.call
         sizes = []
 

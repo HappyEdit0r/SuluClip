@@ -116,5 +116,30 @@ pa_asked = []  # noqa: E305
 ai.call = pa_call
 out, _ = localbrain.write(" ".join(PA), "x")
 check("Punjabi is written in Gurmukhi, then put in English letters", ("Gurmukhi" in pa_asked[0], out["title"], out["hook"].isascii()), (True, "Dadi ne mera monitor tor ditta", True))
+check("line numbers copied into an answer are taken out", localbrain.unnumbered(["0: ladle", "1: bulate", "2) hai"]), ["ladle", "bulate", "hai"])
+check("a number that is said stays", localbrain.unnumbered(["10 goliyan", "mil gayi", "3 monster"]), ["10 goliyan", "mil gayi", "3 monster"])
+
+
+def tr_call(model, prompt, schema, timeout=None, temperature=0.4, images=None, thinking=""):
+    n = schema["minItems"]
+    tr_asked.append((n, schema["maxItems"]))
+    return [f"{i + 1}: ਮੈਨੂੰ ਬਚਾ ਲਵੋ" for i in range(n)], 5, 5
+
+
+tr_asked = []
+ai.call = tr_call
+got = localbrain.translate(["मुझे बचा लो"] * 15, "rpa", "Hindi")
+check("translated a few lines at a time, one for one", (tr_asked, len(got)), ([(12, 12), (3, 3)], 15))
+check("Punjabi in English letters, without the numbers", got[0].isascii() and got[0].lower().startswith("mainu"), True)
+check("or in Gurmukhi", localbrain.translate(["मुझे बचा लो"], "pa", "Hindi"), ["ਮੈਨੂੰ ਬਚਾ ਲਵੋ"])
+words = [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("मुझे बचा लो कोई".split())]
+out, hook = brain.translate_captions(words, "rpa", "t", "Bacha lo")
+check("captions keep the time of what was said", (out[0]["s"], out[-1]["e"] <= words[-1]["e"] + 0.01, any(c.isdigit() for w in out for c in w["w"])), (0.0, True, False))
+ai.call = lambda *a, **k: (["मुझे बचा लो"], 5, 5)
+try:
+    localbrain.translate(["मुझे बचा लो"], "pa", "Hindi")
+    check("Hindi handed back as Punjabi is refused", False)
+except RuntimeError:
+    check("Hindi handed back as Punjabi is refused", True)
 print("\nAll good." if not bad else f"\n{len(bad)} failed.")
 sys.exit(bool(bad))

@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, engine, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, engine, facecam, localbrain, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -1308,7 +1308,10 @@ def _render_one(job, clip, words):
                     usage.set_context(job.get("creator"), job.get("title") or "")
                     own = bool((job.get("options") or {}).get("hook_text"))      # the person's own big text is never rewritten
                     todo = clip.get("hook") if clip.get("hook_lang") != tl and not own else ""
-                    raw, hk = brain.translate_captions(raw, tl, job.get("title") or "", todo or "")
+                    # (our own engine translates from the words in their own letters: it knows those far better than
+                    # Hindi spelled in English ones)
+                    own_letters = [w for w in words if clip["start"] - 0.3 <= w["s"] < clip["end"]] if localbrain.in_use() and spoken in brain.ROMAN_SPOKEN else []
+                    raw, hk = brain.translate_captions(own_letters or raw, tl, job.get("title") or "", todo or "")
                     clip.update(trans_words=raw, trans_for=tkey)
                     if todo and hk and hk != todo:
                         clip.update(hook=hk[:80], hook_lang=tl)
