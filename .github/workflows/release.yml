@@ -97,7 +97,7 @@ jobs:
           python installer\check_update.py press $env:VERSION
           $a = $LASTEXITCODE; Get-Content "$app\data\update\update.log"
           if ($a) { throw "The broken version wasn't taken out again" }
-          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Start-Process python "installer\check_update.py serve 9101 trial\99.exe 99.0.0" -WindowStyle Hidden
           Start-Sleep 3
           cmd /c "`"$app\SuluClip.bat`" < nul"
@@ -107,7 +107,7 @@ jobs:
           if ((Get-Content "$app\data\my-clip.txt") -ne "keep me") { throw "The data folder was touched" }
       - name: Uninstall keeps videos and settings
         run: |
-          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Start-Sleep 3
           $app = "$env:LOCALAPPDATA\SuluClip"
           Start-Process "$app\Uninstall.exe" /S -Wait; Start-Sleep 20
@@ -126,7 +126,7 @@ jobs:
           cmd /c "`"$app\SuluClip.bat`" < nul"
           python installer\check_update.py wait $env:VERSION
           if ($LASTEXITCODE) { throw "The old version is still the one that runs" }
-          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match 'studio.server' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Start-Sleep 3
       - name: Publish
         run: |
