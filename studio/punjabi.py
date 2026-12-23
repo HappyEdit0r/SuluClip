@@ -25,7 +25,7 @@ _LIST = """
 तुम ਤੁਸੀਂ tusi|तुमने ਤੁਸੀਂ tusi|तुम्हें ਤੁਹਾਨੂੰ tuhanu|तुमको ਤੁਹਾਨੂੰ tuhanu|तुमसे ਤੁਹਾਡੇ_ਤੋਂ tuhade_ton|तुम्हारा ਤੁਹਾਡਾ tuhada|तुम्हारे ਤੁਹਾਡੇ tuhade|तुम्हारी ਤੁਹਾਡੀ tuhadi
 आप ਤੁਸੀਂ tusi|आपने ਤੁਸੀਂ tusi|आपको ਤੁਹਾਨੂੰ tuhanu|आपसे ਤੁਹਾਡੇ_ਤੋਂ tuhade_ton|आपका ਤੁਹਾਡਾ tuhada|आपके ਤੁਹਾਡੇ tuhade|आपकी ਤੁਹਾਡੀ tuhadi
 ये ਇਹ eh|यह ਇਹ eh|यहे ਇਹ eh|वो ਉਹ oh|वह ਉਹ oh|इसने ਇਹਨੇ ehne|उसने ਉਹਨੇ ohne|इसको ਇਹਨੂੰ ehnu|इसे ਇਹਨੂੰ ehnu|उसको ਉਹਨੂੰ ohnu|उसे ਉਹਨੂੰ ohnu|इससे ਇਹਦੇ_ਤੋਂ ehde_ton|उससे ਉਹਦੇ_ਤੋਂ ohde_ton
-इसका ਇਹਦਾ ehda|इसके ਇਹਦੇ ehde|इसकी ਇਹਦੀ ehdi|उसका ਉਹਦਾ ohda|उसके ਉਹਦੇ ohde|उसकी ਉਹਦੀ ohdi|इसमें ਇਹਦੇ_ਵਿੱਚ ehde_vich|उसमें ਉਹਦੇ_ਵਿੱਚ ohde_vich|इसपे ਇਹਦੇ_ਤੇ ehde_te|उसपे ਉਹਦੇ_ਤੇ ohde_te
+इसका ਇਹਦਾ ehda|इसके ਇਹਦੇ ehde|इसकी ਇਹਦੀ ehdi|उसका ਉਹਦਾ ohda|उसके ਉਹਦੇ ohde|उसकी ਉਹਦੀ ohdi|इसमें ਇਹਦੇ_ਵਿੱਚ ehde_vich|उसमें ਉਹਦੇ_ਵਿੱਚ ohde_vich|इसपे ਇਹਦੇ_ਤੇ ehde_te|उसपे ਉਹਦੇ_ਤੇ ohde_te|उसमे ਉਹਦੇ_ਵਿੱਚ ohde_vich|इसमे ਇਹਦੇ_ਵਿੱਚ ehde_vich|जरुर ਜ਼ਰੂਰ zaroor|अम्मा ਅੰਮਾ amma
 इस ਇਸ is|उस ਉਸ us|इन ਇਹਨਾਂ ehna|उन ਉਹਨਾਂ ohna|इनको ਇਹਨਾਂ_ਨੂੰ ehna_nu|इन्हें ਇਹਨਾਂ_ਨੂੰ ehna_nu|उनको ਉਹਨਾਂ_ਨੂੰ ohna_nu|उन्हें ਉਹਨਾਂ_ਨੂੰ ohna_nu|इन्होंने ਇਹਨਾਂ_ਨੇ ehna_ne|उन्होंने ਉਹਨਾਂ_ਨੇ ohna_ne
 इनका ਇਹਨਾਂ_ਦਾ ehna_da|इनके ਇਹਨਾਂ_ਦੇ ehna_de|इनकी ਇਹਨਾਂ_ਦੀ ehna_di|उनका ਉਹਨਾਂ_ਦਾ ohna_da|उनके ਉਹਨਾਂ_ਦੇ ohna_de|उनकी ਉਹਨਾਂ_ਦੀ ohna_di|इनसे ਇਹਨਾਂ_ਤੋਂ ehna_ton|उनसे ਉਹਨਾਂ_ਤੋਂ ohna_ton
 कौन ਕੌਣ kaun|कोई ਕੋਈ koi|किसने ਕੀਹਨੇ kihne|किसको ਕੀਹਨੂੰ kihnu|किसे ਕੀਹਨੂੰ kihnu|किसका ਕੀਹਦਾ kihda|किसके ਕੀਹਦੇ kihde|किसकी ਕੀਹਦੀ kihdi|किसी ਕਿਸੇ kise|किस ਕਿਸ kis|क्या ਕੀ ki|क्यों ਕਿਉਂ kyon|क्यूं ਕਿਉਂ kyon|क्योंकि ਕਿਉਂਕਿ kyonki
@@ -113,6 +113,7 @@ _TOGETHER = """
 धूम तड़ाऊ|ਧੂਮ:dhoom ਧੜੱਕਾ:dhadakka
 थैंक यू|ਥੈਂਕ:thank ਯੂ:you
 सो मच|ਸੋ:so ਮੱਚ:much
+की नहीं|ਕਿ:ki ਨਹੀਂ:nahi
 क्या बात है|ਕੀ:ki ਗੱਲ:gall ਹੈ:hai
 """
 # verbs: the Hindi stem, the Punjabi one, in English letters

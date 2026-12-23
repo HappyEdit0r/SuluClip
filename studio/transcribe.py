@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-from . import fetch_model, vocab
+from . import heard, fetch_model, vocab
 
 _lock = threading.Lock()
 
@@ -343,7 +343,8 @@ def _decode_remote(pieces: list, lang: str = fetch_model.DEFAULT) -> list:
 
 def transcribe(audio: np.ndarray, on_progress=None, lang: str = fetch_model.DEFAULT) -> list:
     """What is said, word by word (_hear), with the person's own names and gaming words put right (vocab.py)."""
-    return vocab.fix(_hear(audio, on_progress, lang))
+    words = _hear(audio, on_progress, lang)
+    return vocab.fix(heard.tidy(words) if lang in ("hi", "pa") else words)
 
 
 def _hear(audio: np.ndarray, on_progress=None, lang: str = fetch_model.DEFAULT) -> list:

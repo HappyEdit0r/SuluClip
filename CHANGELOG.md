@@ -19,6 +19,10 @@
 - Start with Windows, and SuluClip comes back by itself after a crash.
 - Streams made for phones, with a small camera above the game: the camera is now shown much bigger, the game fills the rest, and neither is stretched. The heading and the captions no longer cover the streamer's face.
 - Punjabi captions for Hindi talk, in English letters or in Punjabi ones, made on your own computer in no time, with each word on its own moment.
+- Hindi and Punjabi are told apart much better on Auto. Hindi streams were sometimes written down by the Punjabi model, and nearly every word came out wrong.
+- Cleaner caption words: half sounds are left out, broken letters are mended, Granny is spelled right however she is heard, and over 150 more English and gaming words are spelled the English way.
+- Clips: what is loud and lively decides between moments with the same score, and a clip ends before the hellos to the chat.
+- The empty black strip under the game, in some streams made for phones, is cut off.
 - Fixed: numbers such as "10:" in front of the words in captions.
 - Setup-SuluAI.bat, Start-SuluAI.bat, Stop-SuluAI.bat and Repair-SuluAI.bat in SuluClip's folder.
 

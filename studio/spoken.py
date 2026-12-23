@@ -15,18 +15,20 @@ import numpy as np
 from . import fetch_model, roman, transcribe
 
 SR = 16000
-PIECE, PIECES = 24, 6                          # seconds of each stretch, and how many
+PIECE, PIECES = 24, 8                          # seconds of each stretch, and how many
 INDIC = {"pa", "hi", "ur"}
 # What Whisper tiny calls Punjabi, Hindi and Urdu when it gets them wrong
 NEAR_INDIC = {"te", "ta", "mr", "bn", "ne", "si", "ml", "gu", "kn", "sd", "sa", "as"}
 
 # Little words that tell the two apart, as the Punjabi and the Hindi model write them. Chosen by counting on real recordings
 # of both (FLEURS): in the Punjabi model's writing, Punjabi speech has 100 of the first kind for each of the second.
-PUNJABI = set("ਦਾ ਦੀ ਦੀਆਂ ਦਿਆਂ ਨੂੰ ਵਿੱਚ ਵਿਚ ਵਿੱਚੋਂ ਤੋਂ ਨਾਲ ਹਨ ਅਤੇ ਤੇ ਸੀ ਉਹਨਾਂ ਮੈਨੂੰ ਤੈਨੂੰ ਸਾਨੂੰ ਤੁਹਾਨੂੰ ਤੁਸੀਂ ਅਸੀਂ ਕਿਵੇਂ ਕੀਤਾ ਕੀਤੀ ਹੁੰਦਾ ਹੁੰਦੀ ਹੁਣ "
+# (Not ਤੂੰ, ਤੋਂ, ਸੀ and ਤੇ: the Punjabi model writes those for the Hindi तू, तो and से as well. An hour of a Hindi streamer had 115
+# times ਤੂੰ and was taken for Punjabi. Nor ਰਹੀ, which both have.)
+PUNJABI = set("ਦਾ ਦੀ ਦੀਆਂ ਦਿਆਂ ਨੂੰ ਵਿੱਚ ਵਿਚ ਵਿੱਚੋਂ ਨਾਲ ਹਨ ਅਤੇ ਉਹਨਾਂ ਮੈਨੂੰ ਤੈਨੂੰ ਸਾਨੂੰ ਤੁਹਾਨੂੰ ਤੁਸੀਂ ਅਸੀਂ ਕਿਵੇਂ ਕੀਤਾ ਕੀਤੀ ਹੁੰਦਾ ਹੁੰਦੀ ਹੁਣ "
               # everyday talk, which read-aloud recordings have little of
-              "ਕਿੱਥੇ ਇੱਥੇ ਉੱਥੇ ਜਿਹੜਾ ਜਿਹੜੀ ਜਿਹੜੇ ਕਿਹੜਾ ਕਿਹੜੀ ਆਪਾਂ ਇਹਨਾਂ ਤੂੰ ਵੇਖੋ ਵੇਖ ਗੱਲ ਬਈ ਵੀਰੇ ਨਾਲੇ ਹੈਗਾ ਹੈਗੀ ਐਵੇਂ ਬੰਦਾ ਮੁੰਡਾ ਕੁੜੀ "
+              "ਕਿੱਥੇ ਇੱਥੇ ਉੱਥੇ ਜਿਹੜਾ ਜਿਹੜੀ ਜਿਹੜੇ ਕਿਹੜਾ ਕਿਹੜੀ ਆਪਾਂ ਇਹਨਾਂ ਵੇਖੋ ਵੇਖ ਗੱਲ ਬਈ ਵੀਰੇ ਨਾਲੇ ਹੈਗਾ ਹੈਗੀ ਐਵੇਂ ਬੰਦਾ ਮੁੰਡਾ ਕੁੜੀ "
               "दा दी दे द दियां नु नू नूं नुं विच विच्च तों नाल अते अत अति ए मैनू मैनूं तुसी तुसीं असी असीं हुण गल्ल".split())
-HINDI = set("ਕਾ ਕੋ ਮੇਂ ਮੇ ਸੇ ਔਰ ਥਾ ਥੀ ਥੇ ਯੇ ਯਹ ਵੋ ਵਹ ਭੀ ਤੁਮ ਕਿਯਾ ਕਿਆ ਰਹਾ ਰਹੀ ਗਯਾ ਏਕ ਲਿਏ ਮੁਝੇ ਕਰਤੇ ਕਰਨੇ ਸਕਤੇ ਹੋਤਾ ਹੋਤੇ ਕੁਛ ਸਾਥ ਲੇਕਿਨ ਜੈਸੇ ਜਬ "
+HINDI = set("ਕਾ ਕੋ ਮੇਂ ਮੇ ਸੇ ਔਰ ਥਾ ਥੀ ਥੇ ਯੇ ਯਹ ਵੋ ਵਹ ਭੀ ਤੁਮ ਕਿਯਾ ਕਿਆ ਰਹਾ ਗਯਾ ਹੂੰ ਕੈਸੇ ਮੈਨੇ ਤੂਨੇ ਉਸਕੋ ਇਸਕੋ ਏਕ ਲਿਏ ਮੁਝੇ ਕਰਤੇ ਕਰਨੇ ਸਕਤੇ ਹੋਤਾ ਹੋਤੇ ਕੁਛ ਸਾਥ ਲੇਕਿਨ ਜੈਸੇ ਜਬ "
             "का को में से और था थे यह वो वह भी तुम किया हूं हूँ रहा रही एक लिए मुझे करते करने सकते कुछ साथ लेकिन जैसे जब".split())
 
 _lock = threading.Lock()
@@ -125,6 +127,6 @@ def find(audio: np.ndarray, get=None) -> str:
     text = ""
     for p in pieces:                             # one after the other, until there are plenty of little words to go by
         text += " " + " ".join(w["w"] for w in transcribe.transcribe(p, lang=lang))
-        if sum(_marks(text)) >= (25 if lang == "pa" else 60):
+        if sum(_marks(text)) >= (45 if lang == "pa" else 60):
             break
     return punjabi_or_hindi(text)

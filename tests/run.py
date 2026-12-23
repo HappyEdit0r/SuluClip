@@ -67,6 +67,7 @@ def main() -> int:
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
                 ("Hindi speech as Punjabi captions", ["tests/test_punjabi.py"]),
+                ("words as heard, made clean; Hindi or Punjabi", ["tests/test_heard.py"]),
                 ("upright streams: the camera bigger, nothing stretched", ["tests/test_stacked.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),

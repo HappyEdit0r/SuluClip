@@ -931,6 +931,20 @@ def _exact_seam(path, row, h, n=8) -> tuple[int, int]:
     return top + int(near.min()) + 1, top + int(near.max()) + 1
 
 
+def _no_bars(box, frames) -> dict:
+    """The game's box without a black strip above or below the game, there in every frame (a wide game in an upright stream)."""
+    y0, y1 = round(box["y"] * UP_H), round((box["y"] + box["h"]) * UP_H)
+    dark = (np.percentile(np.stack(frames)[:, y0:y1], 97, axis=2) < 26).mean(axis=0) >= 0.9
+    lit = np.nonzero(~dark)[0]
+    if not len(lit):
+        return box
+    above, below = int(lit[0]), len(dark) - 1 - int(lit[-1])
+    above, below = above + 1 if above > len(dark) * 0.04 else 0, below + 1 if below > len(dark) * 0.04 else 0
+    if above + below > len(dark) * 0.6:
+        return box                                               # mostly black: a dark scene, not strips
+    return {**box, "y": box["y"] + above / UP_H, "h": box["h"] - (above + below) / UP_H}
+
+
 def stacked(path) -> dict | None:
     """An upright video that is a camera strip and a game, one above the other: {"cam": its box, "game": the other's
     (shares of the frame), "face": the middle of the streamer's face in the frame (x, y, width), "top": is the camera
@@ -958,6 +972,7 @@ def stacked(path) -> dict | None:
                     a, b = _exact_seam(path, row, h)         # above the line, and below it (a blurred line is in neither)
                     upper, lower = {"x": 0.0, "y": 0.0, "w": 1.0, "h": a / h}, {"x": 0.0, "y": b / h, "w": 1.0, "h": 1 - b / h}
                     cam, game = (upper, lower) if top else (lower, upper)
+                    game = _no_bars(game, frames)
                     found = {"cam": cam, "game": game, "face": (fx, y + fy * part, fw), "top": top}
                     break
     if len(_stacked) > 200:

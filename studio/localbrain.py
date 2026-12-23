@@ -9,7 +9,7 @@ There are no example headings in these prompts on purpose. The rules come first 
 only reads the rules once (it remembers the beginning it has in common with the question before)."""
 import re
 
-from . import ai, engine, roman
+from . import ai, engine, heard, roman
 
 PART_TOKENS = 3400           # how much talk one question holds; the engine can look at engine.CONTEXT in one go
 PART_SECONDS, OVERLAP = 8 * 60, 40
@@ -192,10 +192,21 @@ def find_clips(words, db, duration, title="", uploader="", max_clips=6, min_len=
         raise brain.NoAI(why[:300])
     note = "Part of the video was skipped because the AI didn't answer." if failed else ""
 
+    z = brain.loud_zscore(db)
+
+    def lively(s, e) -> float:
+        """0 to 9 points: a small model gives nearly every good moment the same 85 or 90, so what is heard decides between
+        them: screaming and laughing, and somebody talking all the time."""
+        part = z[int(max(0, s)):int(e) + 1] if z is not None else []
+        loud = float(sorted(part)[-max(1, len(part) // 6)]) if len(part) else 0.0
+        talk = sum(s <= w["s"] < e for w in words) / max(1.0, e - s)
+        return 2.0 * min(3.0, max(0.0, loud)) + min(3.0, talk)
+
     def best(found) -> list:
         kept = []
-        for c in sorted(found, key=lambda c: -brain._num(c.get("score"))):
+        for c in sorted(found, key=lambda c: -(brain._num(c.get("score")) + lively(brain._num(c.get("start")), brain._num(c.get("end"))))):
             s, e = brain._snap(c, lines, words, min_len, max_len, duration)
+            e = heard.before_greetings(words, s, e, min_len)
             if e - s < min(min_len, duration) - 1 or brain._overlaps(s, e, kept):
                 continue
             kept.append({**c, "start": s, "end": e})
