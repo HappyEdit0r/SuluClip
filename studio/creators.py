@@ -25,6 +25,7 @@ DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "cap
             "privacy": "public", "post_footer": "",
             "post_credit": False,     # name the streamer in every post: on for a new streamer (create), off for one made before this
             "rate_per_1k": 0.0, "channels": {},
+            "yt_id": "",      # the YouTube channel SULUBOT is connected to, when this streamer is the account's own (autolive.py)
             # buffered quality review: off by default. When on, a live recording is judged in batches, with pictures
             "live_review": False, "live_review_min": 10, "live_review_focus": "",
             "lang": "auto",  # the language this creator speaks: picks the speech model, for live recordings too. "auto": found
@@ -507,6 +508,8 @@ def _clean(data: dict) -> dict:
         elif k == "cap_lang":
             from . import brain
             v = v if v in brain.CAP_LANGS else ""
+        elif k == "yt_id":
+            v = str(v) if re.fullmatch(r"UC[\w-]{2,40}", str(v)) else ""
         elif k == "quality":
             v = 1080 if str(v) == "1080" else 720
         elif k == "template":

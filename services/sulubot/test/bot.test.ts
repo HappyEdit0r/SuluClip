@@ -109,6 +109,7 @@ describe("timers, AI and automations", () => {
   });
   it("the workers do it all together", async () => {
     await saveSettings(A, { ai: { on: true } }); const stop = await startJobs(), hub = new Hub(); hub.links.set(A, { link: { ...port, live, start() {}, stop: async () => {}, isMod() {} } as Link, stamp: "x", channel: "UCme" }); vi_sync(hub); await hub.start();
+    (hub as unknown as { tellLive(ws: string): void }).tellLive(A); await until(() => clip.seen.some(s => s.path.endsWith("/live"))); expect(clip.seen.find(s => s.path.endsWith("/live"))!.body).toEqual({ ws: A, channel: "UCme", video: live.video });
     await say("!ai ki haal aa?"); await until(() => said.includes("@Ann GG veere!")); expect(clip.seen.find(s => s.path.endsWith("/ai"))!.body).toMatchObject({ text: "ki haal aa?", persona: "punjabi", translate: false }); await say("!translate english ki haal aa", { uid: "u7" }); await until(() => clip.seen.some(s => s.body.translate)); expect(clip.seen.find(s => s.body.translate)!.body).toMatchObject({ lang: "en", text: "ki haal aa" });
     await say("!clip", { role: "moderator" }); await until(() => said.some(s => s.includes("clipping the last 30"))); await hub.stop(); await stop(); await clean();
   });

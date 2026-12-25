@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, engine, facecam, localbrain, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, clean, config, creators, ctx, engine, facecam, localbrain, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -221,10 +221,19 @@ def public(job) -> dict:
     out["source"] = {k: v for k, v in job["source"].items() if k != "path"}
     out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "heard", "trans_words", "trans_for", "layers", "hook_own")}
                     for c in job["clips"] if c.get("status") != "dropped"]
+    if job.get("user") and clean.rules(job["user"])["clip"]:    # when each clip goes by itself
+        shared = clean._shared(job["user"])
+        for o in out["clips"]:
+            o["until"] = clean.clip_due(job, o, shared)
     for o in out["clips"]:                  # the Studio's layer: only whether it's there (its words come with /studio/layers)
         c = next((x for x in job["clips"] if x["id"] == o["id"]), {})
         if c.get("layers"):
             o["layers"] = {"file": c["layers"].get("file"), "ok": layers_ready(job, c)}
+    if job.get("kind") == "live" and job.get("status") == "done":
+        from . import autolive     # here for the same reason
+        best = autolive.crown(job)
+        for o in out["clips"]:
+            o["best"] = best.get(o["id"])
     if job.get("kind") != "live" and job.get("status") == "done":
         out["kept"] = kept(job)
     ai = job.get("ai") or {}
@@ -1635,11 +1644,11 @@ def set_keep_hours(hours) -> int:
 def gone_at(job):
     """When this video's full file is deleted (seconds), or None: only with a time set in Storage, for a finished
     video that is still here and has clips (a video with none is left for "Clip anyway")."""
-    h = keep_hours()
-    if not h or job.get("kind") == "live" or job.get("status") != "done" or not job.get("clips") or not _source_files(job):
+    h, mine = keep_hours(), clean.video_due(job)      # the server's rule, and the person's own (clean.py)
+    if not (h or mine) or job.get("kind") == "live" or job.get("status") != "done" or not job.get("clips") or not _source_files(job):
         return None
     base = float(job.get("done_at") or (float(job.get("created") or 0) + float(job.get("took") or 0)))
-    return base + h * 3600
+    return min(t for t in (base + h * 3600 if h else None, mine) if t)
 
 
 def expire_videos() -> int:
@@ -1666,6 +1675,7 @@ def _expire_loop():
     while True:
         try:
             expire_videos()
+            clean.run()
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         time.sleep(300)

@@ -323,6 +323,12 @@ def _in_chat(d):
     return {"ok": True, "t": round(s.samples / live.SR, 1)}
 
 
+def _in_live(d):
+    """SULUBOT is in its streamer's live chat right now: record it, when Auto best clips is on."""
+    from . import autolive
+    return autolive.said_live(str(d.get("channel") or ""), str(d.get("video") or ""))
+
+
 def _in_clips(d):
     rows = [_row(j, c) for j in jobs.list_jobs() for c in j.get("clips", []) if c.get("status") == "done"]
     rows.sort(key=lambda r: (r["score"], r["at"] or 0) if d.get("sort") == "top" else (r["at"] or 0), reverse=True)
@@ -458,7 +464,7 @@ def share_file(token: str, what: str, request: Request):
 
 
 # ------------------------------------------------------------------ the signed door
-ASKS = {"status": _in_status, "clip": _in_clip, "mark": _in_mark, "chat": _in_chat, "clips": _in_clips, "requests": _in_requests,
+ASKS = {"status": _in_status, "clip": _in_clip, "mark": _in_mark, "chat": _in_chat, "live": _in_live, "clips": _in_clips, "requests": _in_requests,
         "ai": _in_ai, "share": _in_share, "unshare": _in_unshare}
 
 

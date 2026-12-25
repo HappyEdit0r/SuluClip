@@ -26,7 +26,7 @@ import asyncio
 import tempfile
 from . import clipstudio
 from . import admin as admins
-from . import campaigns, discover, rising, sulubot, zernio
+from . import autolive, campaigns, clean, discover, rising, sulubot, zernio
 from . import account, load, shortcut, updates
 from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, engine, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
@@ -2503,6 +2503,7 @@ def go_live(cid: str, body: dict = Body(default={})):
     url = asked if asked in c["channels"].values() else c["channel"] if c["channel"] in on_air or not on_air else on_air[0]
     if c.get("skip_stream"):                     # recording by hand again: auto-record is back to normal too
         c.pop("skip_stream", None)
+        c.pop("skip_video", None)
         creators._write(c)
     try:
         return jobs.public(live.start_session(c, url))
@@ -2526,6 +2527,7 @@ def stop_live(jid: str, body: dict = Body(default={})):
                 creators.update(cid, {"auto_watch": False})
             else:
                 c["skip_stream"] = True          # cleared by the watcher once they are seen offline
+                c["skip_video"] = autolive._on_air.get(c["id"], "")
                 creators._write(c)
     return {"ok": True}
 
@@ -2988,6 +2990,56 @@ def storage_keep(request: Request, body: dict = Body(...)):
         return {"keep_hours": jobs.set_keep_hours(body.get("hours"))}
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e) if isinstance(e, ValueError) else "Pick one of the choices.")
+
+
+@app.get("/api/clean")
+def clean_get():
+    """Auto clean of this account: how long full videos and clips are kept, and what goes next."""
+    return clean.info()
+
+
+@app.put("/api/clean")
+def clean_put(body: dict = Body(...)):
+    try:
+        clean.set_rules(body.get("video"), body.get("clip"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Pick one of the choices.")
+    return clean.info()
+
+
+@app.post("/api/jobs/{jid}/clips/{cid}/keep")
+def clip_keep(jid: str, cid: str, body: dict = Body(...)):
+    """Keep: this clip is never deleted by itself."""
+    if not clean.keep(jid, cid, body.get("on") is True):
+        raise HTTPException(404, "No such clip")
+    return {"ok": True}
+
+
+@app.get("/api/autolive")
+def autolive_get():
+    return autolive.status()
+
+
+@app.put("/api/autolive")
+def autolive_put(body: dict = Body(...)):
+    """Auto best clips on or off. On: the person's own YouTube channel, as SULUBOT knows it."""
+    if body.get("on") is True:
+        _need_verified()
+        try:
+            c = autolive.turn_on(str(body.get("channel") or ""), str(body.get("name") or ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        live.check_now(c["id"])
+    else:
+        autolive.turn_off()
+    return autolive.status()
+
+
+@app.post("/api/autolive/test")
+def autolive_test():
+    _throttle("autolive:" + ctx.uid(), 6, 60, "Give it a moment.")
+    autolive.test_youtube()
+    return autolive.status()
 
 
 @app.post("/api/jobs/{jid}/slim")

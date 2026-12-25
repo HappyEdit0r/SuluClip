@@ -48,6 +48,10 @@ A command without anything true to say stays quiet. Your own command of the same
 
 **Clips from chat need a running SuluClip recording.** SULUBOT can't clip a stream that nobody is recording. If you use OBS's replay buffer, the OBS bridge can save that instead.
 
+**Auto best clips.** Switch it on at the top of the AutoClip page and join your channel. When you go live, SuluClip records by itself and the AI cuts the best moments. The list under the switch says what is missing: the AI, the speech model, YouTube, or room on the server. Private streams can't be recorded.
+
+**Auto clean.** Switched on, it deletes full videos after 15 hours and clips after 24 hours, for good. You can pick other times. Press Keep on a clip and it stays.
+
 **Nothing is shared by itself.** A finished clip waits on the AutoClip page. When you approve it, it gets a link that works without signing in and ends after 30 days. Declining, or taking it back later, ends the link at once.
 
 ## Spam protection

@@ -90,14 +90,18 @@ def resolve(url: str, height: int = 720) -> dict:
     import yt_dlp
     opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "logger": _Quiet(),
             "format": f"b[height<={height}]/bv*[height<={height}]+ba/b"}
-    if media.is_youtube(url) and media.youtube_paused():
-        raise NotLive(media.YT_BLOCKED)
+    used = {}
+
+    def look(extra):
+        used.clear()
+        used.update(extra)
+        with yt_dlp.YoutubeDL({**opts, **extra}) as ydl:
+            return ydl.extract_info(url, download=False)
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        info = media._yt(url, look)            # for YouTube every way is tried in turn, as for downloads
+    except media.YouTubeBlocked as e:
+        raise NotLive(media.YT_BLOCKED) from e
     except Exception as e:  # noqa: BLE001
-        if media.note_refusal(url, e):
-            raise NotLive(media.YT_BLOCKED) from e
         raise NotLive(media_safe(e)) from e
     if not info or not info.get("is_live"):
         raise NotLive("This channel is not live right now.")
@@ -108,7 +112,7 @@ def resolve(url: str, height: int = 720) -> dict:
     urls = [f["url"] for f in fmts if isinstance(f, dict) and f.get("url")]
     if not urls:
         raise NotLive("Could not open the live stream.")
-    return {"urls": urls, "title": title, "id": str(info.get("id") or ""),
+    return {"urls": urls, "title": title, "id": str(info.get("id") or ""), "proxy": used.get("proxy") or "",
             "uploader": info.get("uploader") or info.get("channel") or ""}
 
 
@@ -501,7 +505,8 @@ class Session:
             for u in info["urls"]:
                 # a live list of pieces (HLS) is read from its newest piece, not three back, so the recording (and
                 # "what was just said") runs about 6 s closer to what viewers see
-                cmd += (["-live_start_index", "-1"] if ".m3u8" in u else []) + ["-i", adskip.url(u)]   # Twitch ads left out (adskip.py)
+                cmd += (["-http_proxy", info["proxy"]] if str(info.get("proxy") or "").startswith("http://") else []) \
+                    + (["-live_start_index", "-1"] if ".m3u8" in u else []) + ["-i", adskip.url(u)]   # Twitch ads left out (adskip.py)
             a_in = "1:a:0" if len(info["urls"]) > 1 else "0:a:0"
             # Pieces are cut by the wall clock (-segment_atclocktime), not by the stream's own clock. Twitch opens with
             # a 30-second ad and then starts the real stream hours ahead on its clock; cutting by that clock, ffmpeg

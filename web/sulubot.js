@@ -89,6 +89,34 @@ const SB = (() => {
   const joinBtn = o => !has("connect") ? "" : !o.me || (!o.bot && st.set.bot.speakAs === "bot") ? btn("page", o.me ? "Do this step" : "Start", "main", `data-p="connections"`) : o.joined ? btn("leave", "Leave Channel") : btn("join", "Join Channel", "main");
   const testCard = () => card("Connection test", "Asks YouTube for real. Nothing is written in your chat.", st.test ? st.test.map(t => `<div class="sb-row">${dot(t.ok ? "#4ade80" : t.ok === null ? "#fbbf24" : "#E5323F")}<b>${esc(t.what)}</b><span>${esc(t.text)}</span></div>`).join("") : "", has("connect") ? btn("test", "Test the connection") : "");
 
+  // ---- Auto best clips and auto clean: SuluClip's own settings of the signed-in person, so only on their own bot
+  const ago = t => { const s = Math.max(0, t - Date.now() / 1000); return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} hours` : `${Math.round(s / 86400)} days`; };
+  const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
+  function autoCard(a, o) {
+    const r = a.recording, bad = a.checks.filter(c => c.ok === false), noCh = !o.me?.id, noJoin = !o.joined;
+    const [h, t] = r ? ["Clipping your live now", `${span(r.seconds)} recorded, ${r.clips} clip${r.clips === 1 ? "" : "s"} so far. You don't have to do anything.`]
+      : a.on ? bad.length ? ["Auto best clips is on, but something is in the way", "Fix the red line below. It then works by itself."] : ["Auto best clips is on", noJoin ? "Join your channel too. Then SULUBOT tells SuluClip the moment you go live." : "Go live. Recording starts by itself, and the AI cuts the best moments."]
+      : ["Auto best clips", "One switch. When you go live, SuluClip records you and the AI cuts the best moments by itself."];
+    const rows = a.on || bad.length ? a.checks.map(c => `<div class="sb-row">${dot(c.ok ? "#4ade80" : c.ok === null ? "#fbbf24" : "#E5323F")}<span class="sb-long">${esc(c.text)}</span></div>`).join("") : "";
+    const why = !r && a.last && !a.last.ok ? a.last.text : !r && a.failed;
+    return `<section class="sb-auto ${r ? "is-on" : ""}"><div class="sb-autoh"><div><h3>${h}</h3><p>${t}</p></div>
+        <button type="button" role="switch" aria-checked="${a.on}" aria-label="Auto best clips" class="sb-big" data-sb="${noCh && !a.on ? "page" : "autolive"}" data-p="connections" data-on="${a.on ? "" : 1}"><i></i></button></div>
+      ${noCh && !a.on ? `<div class="sb-btns">${btn("page", "Connect YouTube first", "main", `data-p="connections"`)}</div>` : a.on && noJoin && !r ? `<div class="sb-btns">${btn("join", "Join Channel", "main")}</div>` : ""}
+      ${why ? `<p class="sb-why">Last time: ${esc(why)}</p>` : ""}${rows}
+      ${a.best.length ? `<h4>Best of your ${r ? "live so far" : "last live"}</h4><div class="sb-best">${a.best.map((c, i) => `<button type="button" data-sb="seeclip" data-j="${esc(c.job)}" data-c="${esc(c.clip)}"><img src="/media/${esc(c.job)}/${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><b>${i + 1}</b><span>${esc(c.title)}</span></button>`).join("")}</div>` : ""}
+      ${rows ? `<div class="sb-foot">${btn("autocheck", "Check now")}</div>` : ""}</section>`;
+  }
+  const hrs = h => h ? h % 24 ? `After ${h} hours` : h === 24 ? "After 24 hours" : `After ${h / 24} days` : "Never", keepOpts = l => Object.fromEntries(l.map(h => [h, hrs(h)]));
+  function cleanCard(c) {
+    const on = c.video || c.clip;
+    return card("Auto clean", on ? "Old files are deleted by themselves, so your server doesn't fill up. Press <b>Keep</b> on a clip and it stays. Clips waiting to be posted, or shared with a link, stay too."
+      : "Your server doesn't fill up: full videos go after 15 hours, clips after 24 hours. <b>Deleted clips can't be brought back</b>, so download or post them first, or press Keep on a clip.",
+      on ? `<div id="sbClean">${fields([["video", "Delete full videos", "sel", keepOpts([0, 15, 24, 72, 168])], ["clip", "Delete clips", "sel", keepOpts([0, 24, 72, 168])]], c)}</div>
+        <p class="sb-help sb-tight">${c.next ? `Next one goes in ${ago(c.next)}. ` : "Nothing is waiting to be deleted. "}${c.gone || c.freed ? `So far: ${c.gone} clip${c.gone === 1 ? "" : "s"} deleted, ${size(c.freed)} freed. ` : ""}You use ${size(c.used)} now.</p>` : "",
+      on ? btn("cleansave", "Save", "main") + btn("cleanoff", "Turn off") : btn("cleanon", "Turn on auto clean", "main"));
+  }
+  const autoCards = async o => owner() && typeof api === "function" ? Promise.all([api("/api/autolive"), api("/api/clean")]).then(([a, c]) => autoCard(a, o) + cleanCard(c)).catch(() => "") : "";
+
   const PAGE = {
     async overview() {
       const o = await look(), rec = o.suluclip?.recording || [], todo = [o.review && [`${o.review} message${o.review > 1 ? "s" : ""} to review`, "The bot wasn't sure about them.", "spam", "Review"], o.waiting && [`${o.waiting} clip${o.waiting > 1 ? "s" : ""} to approve`, "Nothing is shared before you say so.", "clips", "Look at clips"], o.suluclip && !rec.length && o.live && ["SuluClip isn't recording", "Chat can't ask for clips until it does.", "clips", "AutoClip"]].filter(Boolean);
@@ -164,7 +192,7 @@ const SB = (() => {
         + card("OBS on your computer", "A small program next to OBS lets chat save your replay buffer when SuluClip isn't recording. It calls out from your computer, so OBS is never open to the internet.", o.filter(x => x.kind === "bridge").map(x => `<div class="sb-row"><b>${esc(x.name)}</b><span>${x.settings.stream ? "May start and stop your stream" : "Replays only"}</span>${owner() ? btn("deloverlay", "Switch off", "bad", `data-id="${x.id}"`) : ""}</div>`).join("") || empty("Not connected."), owner() ? btn("newbridge", "Make a bridge key", "main") + btn("replay", "Save a replay now") + btn("obsstream", "Start stream", "", `data-w="start"`) + btn("obsstream", "Stop stream", "bad", `data-w="stop"`) : "");
     },
     async clips() {
-      const [c, h] = await Promise.all([get("clips"), get("highlights")]); return card("Clips from chat", "Moderators type <code>!clip</code>, <code>!clip60</code>, <code>!clip90</code>, <code>!highlight</code> or <code>!mark</code> while SuluClip records your stream. Nothing is shared until you say so.", list(c, clipRow, "No clips asked for yet."), has("clip") ? btn("clip", "Clip last 30s", "main", `data-n="30"`) : "")
+      const [c, h, o] = await Promise.all([get("clips"), get("highlights"), look()]); return await autoCards(o) + card("Clips from chat", "Moderators type <code>!clip</code>, <code>!clip60</code>, <code>!clip90</code>, <code>!highlight</code> or <code>!mark</code> while SuluClip records your stream. Nothing is shared until you say so.", list(c, clipRow, "No clips asked for yet."), has("clip") ? btn("clip", "Clip last 30s", "main", `data-n="30"`) : "")
         + card("Moments chat noticed", "Chat got loud here. It's a hint, not proof: look before you share. SuluClip's own AI checks these moments too.", list(h.filter(x => x.status === "new"), x => `<div class="sb-row"><b>${Math.floor(x.streamAt / 3600)}:${String(Math.floor(x.streamAt / 60) % 60).padStart(2, "0")}:${String(Math.floor(x.streamAt) % 60).padStart(2, "0")}</b><span>${esc((x.signals.why || []).join(", "))}${x.signals.note ? `: ${esc(x.signals.note)}` : ""}</span><em>${x.score}</em>${has("clip") ? `<span class="sb-do">${btn("hl", "Make a clip", "main", `data-id="${x.id}" data-w="clip"`)}${btn("hl", "Skip", "", `data-id="${x.id}" data-w="skip"`)}</span>` : ""}</div>`, "Nothing yet."))
         + form("clips", "Who may clip", "", [["on", "Clips from chat on", "check"], ["role", "Who may use the clip commands", "sel", ROLE], ["cooldown", "Seconds between clips", "num", [5, 3600]], ["userCooldown", "Seconds per person", "num", [5, 3600]], ["perHour", "Most clips an hour", "num", [1, 60]]])
         + form("highlights", "Moments", "", [["on", "Watch chat for moments", "check"], ["score", "How sure to be (30: many hints, 100: very few)", "num", [30, 100]]])
@@ -307,6 +335,10 @@ const SB = (() => {
     async regular(d) { const v = st.viewers[d.i]; await put("regulars", {uid: v.uid, name: v.name, blocked: !!d.b}); await again(d.b ? `${v.name} is blocked from the bot.` : `${v.name} is a regular now.`); }, async unregular(d) { await post("regulars/remove", {uid: d.u}); await again("Removed"); },
     async clip(d) { await post("clips", {seconds: Number(d.n)}); toast("Asked SuluClip for a clip.", "ok"); if (st.page === "clips") setTimeout(draw, 1200); },
     async approve(d) { if (!await ask("Share this clip?", "Anyone with the link can watch it for 30 days, and it is written in your live chat.", "Share it")) return; await post(`clips/${d.id}/approve`); await again("Shared"); }, async decline(d) { await post(`clips/${d.id}/decline`); await again("Done"); },
+    async autolive(d) { const o = st.o; await send("/api/autolive", d.on ? {on: true, channel: o.me.id, name: o.me.label} : {on: false}, "PUT"); await again(d.on ? "On. Go live and it starts by itself." : "Auto best clips is off."); if (d.on) DO.autocheck(); },
+    async autocheck() { await send("/api/autolive/test"); if (st.page === "clips") await draw(); },
+    async cleanon() { if (!await ask("Turn on auto clean?", "Full videos are deleted after 15 hours and clips after 24 hours, for good. What you have now gets the full time from this moment. Clips you mark Keep stay.", "Turn on", true)) return; await send("/api/clean", {video: 15, clip: 24}, "PUT"); await again("Auto clean is on"); },
+    async cleansave() { const v = read(q("#sbClean")); await send("/api/clean", {video: Number(v.video), clip: Number(v.clip)}, "PUT"); await again("Saved"); }, async cleanoff() { await send("/api/clean", {video: 0, clip: 0}, "PUT"); await again("Nothing is deleted by itself now."); },
     seeclip: d => jobOf(d.j) ? openClip(d.j, d.c) : toast("That video isn't here any more.", "bad"), async hl(d) { await post(`highlights/${d.id}/${d.w}`); await again(d.w === "clip" ? "Making the clip" : ""); },
     async act(d) { const m = st.chat.find(x => x.id === d.id); if (!m) return; if (d.w === "ban" && !await ask(`Ban ${m.name}?`, "They can't write in your chat any more. You can undo it under Spam Protection.", "Ban", true)) return; await post("chat/act", {do: d.w, id: m.id, uid: m.uid, name: m.name, text: m.text.slice(0, 300)}); },
     async newgive() { await post("giveaways", read(q("#sbGive"))); await again("Giveaway started"); }, async draw(d) { const w = await post(`giveaways/${d.id}/draw`); await again(`${w.name} won!`); }, async stopgive(d) { await del(`giveaways/${d.id}`); await again("Cancelled"); },

@@ -2,7 +2,7 @@
 
 SULUBOT V1.0 MAX ULTIMATE, YouTube Live only, 25 December 2026. Branch `feature/sulubot-integration`.
 
-**On the server:** the YouTube-only version of 25 December. The new look and the guided channel step below come with the next update, once the owner approves it.
+**On the server:** the version with the new look and the guided channel step (`e675af3`). Auto best clips and auto clean, below, come with the next update, once the owner approves it.
 
 What the words mean:
 - **Tested**: automatic tests, or a real run on a practice copy against a pretend Google.
@@ -28,6 +28,8 @@ Discord and Twitch are out of SULUBOT: their code, pages, menu items, addresses,
 | Super Chat, Super Sticker, member, milestone and gift events; welcome messages; automations | Automatic tests |
 | Giveaways, points, time in chat, song requests | Automatic tests. YouTube's player inside the overlay couldn't be loaded where this was built |
 | SuluAI `!ai` and `!translate` | With a stand-in AI, including people trying to trick it. How good the Punjabi is hasn't been judged |
+| Auto best clips: SULUBOT says "live", the recording starts, the AI cuts, the three best are marked | Automatic tests, and a rehearsal with a pretend YouTube, a made-up livestream and a stand-in AI: recording began 91 seconds after going live, and clips were cut while it ran. **Not tried with the real YouTube or the real AI** |
+| Auto clean: full videos after 15 hours, clips after 24 hours, Keep, each account for itself | Automatic tests with the clock moved forward. Kept, planned, shared and unfinished clips stay, and so does the other account |
 | `!clip`, `!clip30/60/90`, `!highlight`, `!mark`, `!lastclip`, `!clipstatus` | Automatic tests on both sides. The cutting itself is SuluClip's and wasn't changed |
 | Full-screen dashboard with 21 pages, on a computer and a phone | Opened and used in a real browser. Not on a real iPhone or Android phone |
 | 13 kinds of OBS overlay | Opened in a browser, not inside OBS |
@@ -35,7 +37,7 @@ Discord and Twitch are out of SULUBOT: their code, pages, menu items, addresses,
 | Server setup when SULUBOT is there already: backs up first, goes back when the new one fails | Against a pretend Docker, both ways |
 | `TEST-SULUBOT.bat` and the other .bat files | With PowerShell on Linux and a pretend Docker, not on Windows |
 
-66 automatic tests pass for the bot, and `tests/test_sulubot.py` passes for SuluClip's side. SuluClip's own tests: 104 of 105 pass. The other one, `test_limits`, needs the speech model, which is missing where this was built; it failed the same way before SULUBOT.
+66 automatic tests pass for the bot, and `tests/test_sulubot.py` passes for SuluClip's side. SuluClip's own tests: 106 of 107 pass. The other one, `test_limits`, needs the speech model, which is missing where this was built; it failed the same way before SULUBOT.
 
 ## Blocked: needs the owner
 
@@ -43,6 +45,7 @@ Discord and Twitch are out of SULUBOT: their code, pages, menu items, addresses,
 | --- | --- |
 | The bot in a real YouTube chat | The Google client (type TVs and Limited Input devices), and signing in both channels |
 | The SULUBOT channel | A second YouTube channel. If it has its own Google account, add that account as a test user too |
+| Recording a real YouTube live from the server | One real stream. YouTube often refuses servers like this one; the AutoClip page says so if it does. Then Twitch or Kick at the same time is the way round |
 | Deleting spam in real chat | SULUBOT as a moderator |
 | GitHub and the server | Approval |
 | GitHub's own checks (`.github/workflows/sulubot.yml`) | They run on a pull request; there is none yet |

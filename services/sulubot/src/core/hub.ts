@@ -1,5 +1,6 @@
 /** Keeps the bot in the live chat of every channel it was asked to join, and picks up changes made in the dashboard. */
 import { Worker } from "bullmq";
+import { ask } from "../clip-events/suluclip.js";
 import { db } from "../database/client.js";
 import { log, redact } from "../security/log.js";
 import { BOT, google, ME, type Row } from "../youtube/client.js";
@@ -20,7 +21,7 @@ export class Hub {
   async start() {
     await this.sync();
     this.stops.push(await listen("poke", ws => { forgetSettings(ws); void this.sync(ws).catch(e => log(ws, "error", "bot", e)); }));
-    this.timers.push(setInterval(() => void this.sync().catch(() => {}), 60000), setInterval(() => void this.engine.watch().catch(() => {}), 3000));
+    this.timers.push(setInterval(() => { void this.sync().catch(() => {}); for (const ws of this.links.keys()) this.tellLive(ws); }, 60000), setInterval(() => void this.engine.watch().catch(() => {}), 3000));
     this.worker = new Worker(OUT, async j => this.out(j.data as OutJob, j.timestamp), { connection: connection(), concurrency: 5 });
     this.worker.on("error", () => {});
   }
@@ -42,6 +43,8 @@ export class Hub {
     }
     for (const [key, l] of this.links) if ((!ws || key === ws) && !want.has(key)) { this.links.delete(key); await l.link.stop(); }
   }
+  /** SuluClip records the stream when Auto best clips is on. Told every minute, so a recording that broke off starts again. */
+  private tellLive(ws: string) { const l = this.links.get(ws), v = l?.link.live?.video; if (v) void ask("live", ws, { channel: l!.channel, video: v }, 15000).catch(() => {}); }
   private async say(id: string, ws: string, status: string, note = "") {
     await db.connection.updateMany({ where: { id }, data: { status, error: note.slice(0, 300) } });
     await publish(ws, { type: "status", status, note });
@@ -50,7 +53,7 @@ export class Hub {
     let last = "";
     const h: Hooks = {
       message: m => void this.engine.message(m).catch(e => log(r.ws, "error", "chat", e)),
-      event: e => void this.engine.event(e).catch(x => log(r.ws, "error", "events", x)),
+      event: e => { if (e.kind === "online") this.tellLive(r.ws); void this.engine.event(e).catch(x => log(r.ws, "error", "events", x)); },
       status: (st, note = "") => { if (last === st + note) return; last = st + note; void this.say(r.id, r.ws, st, redact(note)); if (st === "error") void log(r.ws, "warn", "youtube", note); },
       live: l => void (l ? put(`live:${r.ws}`, l, 90) : drop(`live:${r.ws}`)).catch(() => {}),
     };

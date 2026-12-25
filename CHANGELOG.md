@@ -11,6 +11,9 @@
 - SULUBOT: a chatbot for YouTube Live, inside SuluClip. It writes in your chat with a YouTube channel of its own, joins every livestream by itself, and works like Nightbot: default commands, your own commands (also from chat, with !addcom), timers, spam protection, regulars, giveaways, points, song requests, alerts and OBS overlays.
 - SULUBOT has a face and a new look: a 3D robot that is awake in your chat and asleep while it waits, a guided setup that shows one step at a time, and a clear answer when the wrong channel was picked on Google's page. Without a second channel it can write as your own.
 - SULUBOT is for YouTube only. The Discord and Twitch parts of its first version are gone. What was saved for them stays until you delete it in Bot Settings. SuluClip itself still clips Twitch and Kick streams as before.
+- Auto best clips: one switch on SULUBOT's AutoClip page. SULUBOT tells SuluClip the moment you are live, the recording starts by itself, the AI cuts the best moments, and the three best are marked. The page says what is in the way when something is. A recording you stop by hand stays stopped.
+- Auto clean: full videos deleted after 15 hours and clips after 24 hours, for good, once you switch it on. What you have at that moment gets its full time first. Each clip shows how long it has left, and Keep makes it stay. Clips waiting to be posted, or shared with a link, stay too. Every account has its own.
+- Fixed: recording a YouTube stream now tries every way SuluClip has of reaching YouTube, as downloads already did, instead of only the first.
 - Clips from chat: a moderator types !clip30 and SuluClip cuts it from the recording. Nothing is shared until you approve it, and a shared link can be taken back.
 - SuluAI answers !ai in chat and translates with !translate, in Punjabi, Hindi, Urdu or English, with a daily limit of its own.
 - SuluBot is off until you set it up. Without it, SuluClip works exactly as before.

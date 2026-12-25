@@ -633,7 +633,7 @@ a.ai-link{text-decoration:none}
 .shot:hover .veil span{opacity:1;background:var(--brand);color:var(--brand-ink)}
 .veil svg{width:20px;height:20px;margin-left:-1px}
 .badge{position:absolute;top:10px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:var(--r-sm);background:#fff;color:var(--brand-ink)}
-.badge.l{left:10px}.badge.r{right:10px}
+.badge.best{left:10px;top:40px;background:#E00000;color:#fff}.ckeep{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;margin-top:8px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:none;color:inherit;font-size:12.5px;cursor:pointer}.ckeep span{color:var(--ink-3,inherit);opacity:.8}.ckeep.soon span{color:var(--bad);opacity:1;font-weight:600}.ckeep.on{background:var(--ok-soft,transparent)}.badge.l{left:10px}.badge.r{right:10px}
 .badge.s-hi{background:var(--brand);color:var(--brand-ink)}.badge.s-mid{background:#FFE3CC;color:var(--brand-ink)}
 .making{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:14px;color:var(--dim);font-size:13px;font-weight:500;background:linear-gradient(110deg,#F4EFEE 30%,#FBF8F7 50%,#F4EFEE 70%);background-size:220% 100%;animation:shim 1.6s linear infinite}
 @keyframes shim{to{background-position:-220% 0}}
@@ -2912,7 +2912,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 <div class="pop menu" id="acctpop" role="menu" hidden></div>
 
 <script src="/assets/gradient-ascii.js"></script>
-<link rel="stylesheet" href="/assets/sulubot.css?v=4"><script src="/assets/sulubot.js?v=4"></script>
+<link rel="stylesheet" href="/assets/sulubot.css?v=5"><script src="/assets/sulubot.js?v=5"></script>
 <script>
 /* ============================================================ helpers */
 const $ = (s, r = document) => r.querySelector(s);
@@ -4966,6 +4966,7 @@ const clipDots = c => {
   Object.values(c.posts || {}).filter(p => p.status !== "cancelled").forEach(p => { if (!by[p.platform] || (rank[p.status] || 0) > (rank[by[p.platform].status] || 0)) by[p.platform] = p; });
   const ps = Object.values(by); if (!ps.length || Object.values(c.posts).filter(p => p.status !== "cancelled").length > 1) return "";   // several: the card's own row shows them
   return `<span class="cdots">${ps.map(p => `<span class="cpb ${p.status === "posted" ? "ok" : p.status === "failed" ? "bad" : "wait"}" title="${esc(`${APPS_BAR[p.platform]?.[0] || ""} · ${p.status}`)}">${schPlat(p.platform)}</span>`).join("")}</span>`; };
+const goesIn = t => { const h = (t * 1000 - Date.now()) / 36e5; return h <= 0 ? "Being deleted" : h < 1 ? `Deleted in ${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `Deleted in ${Math.round(h)} h` : `Deleted in ${Math.round(h / 24)} days`; };
 function clipHtml(j, c) {
   const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
   const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" fill="currentColor"/></svg></span></span>`
@@ -4974,10 +4975,11 @@ function clipHtml(j, c) {
   const key = `c:${j.id}:${c.id}`, busyClip = c.status === "queued" || c.status === "rendering";
   return `<article class="clip ${sel().has(key) ? "picked" : ""}">
     <button class="shot" data-act="openclip" ${a} aria-label="Open clip: ${esc(c.title || c.hook)}">${body}
-      <span class="badge l ${scoreCls(c.score)}" title="${c.score ? "AI score" : "Made by hand"}">${c.score ? `Score ${c.score}` : "By hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${clipDots(c)}</button>
+      <span class="badge l ${scoreCls(c.score)}" title="${c.score ? "AI score" : "Made by hand"}">${c.score ? `Score ${c.score}` : "By hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${c.best ? `<span class="badge best">Best #${c.best}</span>` : ""}${clipDots(c)}</button>
     <div class="clip-body">
       <div class="ttl2" title="${esc(c.title || c.hook || "")}">${esc(c.title || c.hook || "Untitled clip")}</div>
       ${c.status === "done" ? clipWhere(c, false, a) : ""}
+      ${c.until || c.keep ? `<button type="button" class="ckeep${c.keep ? " on" : c.until * 1000 - Date.now() < 3 * 36e5 ? " soon" : ""}" data-act="keepclip" ${a} aria-pressed="${!!c.keep}">${c.keep ? `<b>Kept</b><span>Stays here</span>` : `<b>Keep</b><span>${goesIn(c.until)}</span>`}</button>` : ""}
       <div class="clip-foot">
         ${busyClip ? "" : `<label class="selck" title="Select this clip"><input type="checkbox" data-sel="${key}" ${sel().has(key) ? "checked" : ""} aria-label="Select this clip"></label>`}
         ${c.status === "done" ? `<a class="btn sm icon ghost" href="${m}${esc(c.file)}?download=1" title="Download" aria-label="Download">${ic("down")}</a>` : ""}
@@ -7357,7 +7359,11 @@ async function drawSettings() {
       const s = S.stor = await api("/api/storage");
       const usedPct = s.total_gb ? Math.min(100, Math.max(1, 100 * (s.total_gb - s.free_gb) / s.total_gb)) : 0;
       const gb = n => `${Number(n).toLocaleString(undefined, {maximumFractionDigits: 1})} GB`;
-      body.innerHTML = `<section class="set-sec"><h2>Storage</h2><p class="help">Everything SuluClip keeps is in one folder: your videos, clips, recordings, creators and settings. You can open it, back it up, or move it to a drive with more room.</p>
+      const ac = await api("/api/clean");
+      body.innerHTML = `<section class="set-sec"><h2>Auto clean</h2><p class="help">Your own videos and clips are deleted by themselves when their time is up. Deleted clips can't be brought back. Clips you mark Keep, clips waiting to be posted and clips shared with a link stay.</p>
+          <div class="fields narrow">${[["video", "Full videos and recordings", [0, 15, 24, 72, 168]], ["clip", "Clips", [0, 24, 72, 168]]].map(([k, l, hs]) => `<label class="f">${l}<select id="ac_${k}">${hs.map(h => `<option value="${h}" ${ac[k] === h ? "selected" : ""}>${h ? `Delete after ${h < 48 ? `${h} hours` : `${h / 24} days`}` : "Keep them"}</option>`).join("")}</select></label>`).join("")}</div>
+          <div class="row" style="margin-top:14px"><button class="btn primary" data-act="acsave">Save</button>${ac.video || ac.clip ? "" : `<button class="btn" data-act="acbest">Use 15 hours and 24 hours</button>`}</div></section>
+        <section class="set-sec"><h2>Storage</h2><p class="help">Everything SuluClip keeps is in one folder: your videos, clips, recordings, creators and settings. You can open it, back it up, or move it to a drive with more room.</p>
           ${s.full ? `<div class="note" style="margin:0 0 14px">${ic("warn")}<span><b>This drive is almost full, so SuluClip can't take new videos.</b> ${gb(s.free_gb)} free on ${esc(s.drive)}; it needs at least ${gb(s.min_free_gb)}. Free up space, or move the folder to another drive below.</span></div>` : ""}
           ${s.pending ? `<div class="note" style="margin:0 0 14px">${ic("clock")}<span><b>The folder changes to ${esc(s.pending)} the next time SuluClip starts.</b> Close SuluClip and start it again. <button class="btn sm ghost" data-act="storcancel">Undo</button></span></div>` : ""}
           <div class="stor-path"><code>${esc(s.path)}</code>${s.local ? `<button class="btn" data-act="storopen">${ic("folder")}Open folder</button>` : ""}</div>
@@ -7369,10 +7375,10 @@ async function drawSettings() {
                 <p class="sub">The change happens the next time SuluClip starts, so nothing is moved while a video is being made.</p>
                 <div class="row"><button class="btn primary" data-act="storsave">Use this folder</button><button class="btn ghost" data-act="storchange">Cancel</button></div></div>`
             : `<div class="row" style="margin-top:16px"><button class="btn" data-act="storchange">Change folder</button></div>`}</section>
-        <section class="set-sec"><h2>Full videos</h2><p class="help">Once a video's clips are made, its full video can be deleted to free space. Your clips always stay, each with a few seconds around it so you can still re-trim it.</p>
+        <section class="set-sec"><h2>Full videos of everyone on this server</h2><p class="help">For the owner: once a video's clips are made, its full video can be deleted to free space, on every account. This leaves the clips alone, each with a few seconds around it so you can still re-trim it.</p>
           <div class="seg keep-seg" role="group" aria-label="How long full videos are kept">${[[0, "Keep them"], [24, "Delete after 1 day"], [72, "After 3 days"], [168, "After 7 days"]].map(([h, l]) =>
             `<button type="button" data-act="keephours" data-h="${h}" aria-pressed="${(s.keep_hours || 0) === h}">${l}</button>`).join("")}</div>
-          <p class="sub" style="margin-top:10px">${s.keep_hours ? "Each video's timeline shows how long its full video has left." : "Nothing is deleted unless you choose a time."}</p></section>`;
+          <p class="sub" style="margin-top:10px">${s.keep_hours ? "Each video's timeline shows how long its full video has left." : "No extra time is set for the whole server."}</p></section>`;
     }
     if (tab === "apps") {
       const conn = S.accounts || [];
@@ -9595,6 +9601,12 @@ document.addEventListener("click", async e => {
       await send("/api/auth/password", {current:$("#pw_cur")?.value || "", new:$("#pw_new").value});
       toast("Password changed. Other devices were signed out.", "ok"); return drawSettings();
     }
+    if (a === "keepclip") {
+      const c = (jobOf(d.j)?.clips || []).find(x => x.id === d.c), on = !c?.keep;
+      await send(`/api/jobs/${d.j}/clips/${encodeURIComponent(d.c)}/keep`, {on});
+      if (c) c.keep = on;
+      render(); toast(on ? "This clip stays" : "This clip is deleted when its time is up", "ok"); return tick();
+    }
     if (a === "delclip") {
       if (!await ask("Delete this clip?", "The clip is removed for good. The video and its other clips stay.", "Delete clip", true)) return;
       await api(`/api/jobs/${d.j}/clips/${encodeURIComponent(d.c)}`, {method:"DELETE"});
@@ -9879,6 +9891,12 @@ document.addEventListener("click", async e => {
       S.status.updater = st; drawShell(); return updWatch();
     }
     if (a === "updlater") { try { localStorage.setItem("suluclip_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
+    if (a === "acsave" || a === "acbest") {
+      const v = a === "acbest" ? {video: 15, clip: 24} : {video: Number($("#ac_video").value), clip: Number($("#ac_clip").value)};
+      if (v.clip && !await ask("Delete clips by themselves?", `Clips are deleted for good ${v.clip < 48 ? `${v.clip} hours` : `${v.clip / 24} days`} after they are made. The ones you have now get the full time from this moment. Clips you mark Keep stay.`, "Turn on", true)) return;
+      await send("/api/clean", v, "PUT"); toast(v.video || v.clip ? "Auto clean is on" : "Nothing is deleted by itself", "ok"); tick();
+      return drawSettings();
+    }
     if (a === "keephours") {
       const r = await send("/api/storage/keep", {hours: Number(d.h)}, "PUT");
       toast(r.keep_hours ? `Full videos are deleted ${r.keep_hours / 24} day${r.keep_hours === 24 ? "" : "s"} after their clips are made. Your clips stay.` : "Full videos are kept.", "ok");

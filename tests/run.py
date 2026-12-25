@@ -150,6 +150,8 @@ def main() -> int:
                 ("Clip it yourself: a part of a finished video marked by hand becomes a clip", ["tests/test_clip_by_hand.py"]),
                 ("the Studio: music, cuts, text and captions drawn onto a made clip", ["tests/test_studio.py"]),
                 ("Full videos deleted after a set time, keeping each clip's stretch", ["tests/test_keep_videos.py"]),
+                ("auto clean: videos and clips after the person's own times, kept and planned ones stay", ["tests/test_autoclean.py"]),
+                ("auto best clips: live said by SULUBOT, recorded, the best marked", ["tests/test_autolive.py"]),
                 ("Clips ready sooner: drawn in pieces on idle processors, the same as in one go", ["tests/test_pieces.py"]),
                 ("Auto language, Punjabi caption timing, only the best clips", ["tests/test_spoken.py"]),
                 ("Russian: the GigaAM speech model, Cyrillic captions and fonts, \"клипни\"", ["tests/test_russian.py"])]
