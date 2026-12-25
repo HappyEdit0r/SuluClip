@@ -4,7 +4,7 @@ One chatbot for YouTube, Twitch and Discord, inside SuluClip. It is off until yo
 
 ## Set up
 
-**On the server.** Put the new code in SuluClip's folder, then:
+**On the server.** Run `scripts/sulubot/add-to-server.sh` as root: it makes a backup, gets this branch and runs the setup below. With the code already in SuluClip's folder, only:
 
     bash SETUP-SULUBOT-VPS.sh
 
