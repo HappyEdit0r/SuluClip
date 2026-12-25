@@ -2,11 +2,11 @@
 
 SULUBOT V1.0 MAX ULTIMATE, YouTube Live only, 25 December 2026. Branch `feature/sulubot-integration`.
 
-**The server still runs the first version** (YouTube, Twitch and Discord), installed on 25 December. This version is not on GitHub and not on the server until the owner says so.
+**On the server:** the YouTube-only version of 25 December. The new look and the guided channel step below come with the next update, once the owner approves it.
 
 What the words mean:
 - **Tested**: automatic tests, or a real run on a practice copy against a pretend Google.
-- **Live-verified**: used with a real YouTube channel. **Nothing of the bot is live-verified yet.**
+- **Live-verified**: used with a real YouTube channel. So far only this: the owner connected the real streaming channel, and SULUBOT noticed when the same channel was picked twice. **The bot in a real chat is not live-verified yet.**
 - **Blocked**: built, but needs something from the owner before it can be checked.
 
 ## Removed

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { drop, get, live, poke, put } from "../core/bus.js";
 import { No } from "../core/no.js";
-import { settings } from "../core/settings.js";
+import { saveSettings, settings } from "../core/settings.js";
 import { db } from "../database/client.js";
 import { seal, unseal } from "../security/crypto.js";
 import { log } from "../security/log.js";
@@ -35,10 +35,11 @@ export function youtube(f: FastifyInstance, need: (q: FastifyRequest, p: Perm) =
     if (!t) return { waiting: true }; await drop(key);
     let c: J | undefined; try { c = (await new Google(new Keyring(app, t, async () => {}), budget(app.clientId), budget(app.clientId, SEARCHES, "search")).call("GET", "/channels?part=snippet&mine=true", COST.look)).items?.[0]; } catch (e) { throw new No(400, (e as Error).message); }
     if (!c) throw new No(400, "That Google account has no YouTube channel. Make one on YouTube first, then try again.");
-    if (((await row(q.ws, p === ME ? BOT : ME))?.meta as J | undefined)?.id === c.id) throw new No(400, p === BOT ? "That's your streaming channel. On Google's page, pick the SULUBOT channel." : "That's the SULUBOT channel. On Google's page, pick your streaming channel.");
+    if (((await row(q.ws, p === ME ? BOT : ME))?.meta as J | undefined)?.id === c.id) return { same: true, name: String(c.snippet.title) };       // the page explains how to pick the other one. Not taken back at Google: that would end the first sign-in too
     const old = await row(q.ws, p), name = String(c.snippet.title), same = (old?.meta as J | undefined)?.id === c.id;
     if (old) await db.connection.delete({ where: { id: old.id } });              // a new row, so the bot starts fresh with the new sign-in
     await db.connection.create({ data: { ws: q.ws, platform: p, label: name, secret: seal({ ...app, ...t }, `${q.ws}:${p}`), meta: { id: c.id, name }, enabled: p === BOT || (same && !!old?.enabled), status: p === BOT ? "on" : "off" } });
+    if (p === BOT) await saveSettings(q.ws, { bot: { speakAs: "bot" } });
     await poke(q.ws); await say(q, `connected ${p === BOT ? "the SULUBOT channel" : "the streaming channel"} ${name}`); return { ok: true, name };
   });
   f.delete("/v1/connections/:p", async q => {

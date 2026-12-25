@@ -18,9 +18,9 @@ Open SuluClip, **SULUBOT**, **YouTube Connections**. It leads you through five s
 
 1. **Google project** (once). On console.cloud.google.com: make a project, switch on **YouTube Data API v3**, add yourself as a test user, and make a client of the type **TVs and Limited Input devices**.
 2. **Your streaming channel.** Paste the Client ID and Client secret, press Connect, and type the short code on google.com/device. The bot uses this sign-in to find your livestream and read its chat.
-3. **The SULUBOT channel.** A second YouTube channel, called SULUBOT, on the same Google account or another one. The bot writes and moderates with it, so viewers see SULUBOT's name. The same Google project is used; there is nothing to paste.
-4. **Moderator.** In YouTube Studio: Settings, Community, Moderators, and paste SULUBOT's channel link. Or press **Make it a moderator** while you are live. Without this it can write, but not delete or time out.
-5. **Join Channel.** One press. From then on it joins every livestream by itself, within 90 seconds. **Leave Channel** stops it at once.
+3. **The SULUBOT channel.** A second YouTube channel, called SULUBOT, on the same Google account or another one. The bot writes and moderates with it, so viewers see SULUBOT's name. The same Google project is used; there is nothing to paste. On Google's page pick SULUBOT, not the channel you stream on; if Google shows no list, make SULUBOT with another Google account and add that email as a test user. No second channel yet? Press **Use my own channel**: the bot then writes under your own name until you change it.
+4. **Join Channel.** One press. From then on it joins every livestream by itself, within 90 seconds. **Leave Channel** stops it at once.
+5. **Moderator.** In YouTube Studio: Settings, Community, Moderators, and paste SULUBOT's channel link. Or press **Make it a moderator** while you are live. Without this it can write, but not delete or time out.
 
 **Test the connection** asks YouTube for real and writes nothing in chat.
 
