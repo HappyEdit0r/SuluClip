@@ -18,6 +18,8 @@ echo "  2/3 Getting the code from GitHub"
 asapp git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || stop "GitHub can't be reached. Nothing was changed."
 asapp git merge-base --is-ancestor "$OLD" "origin/$BRANCH" || stop "The server has newer code than SuluBot was made for. Tell Claude. Nothing was changed."
 if [ "$WAS" = "$BRANCH" ]; then asapp git merge -q --ff-only "origin/$BRANCH"; else asapp git checkout -q -B "$BRANCH" --track "origin/$BRANCH"; fi || stop "The code could not be switched."
+# ten people may have an account (it was two); a number someone picked by hand stays
+CMD=/usr/local/sbin/suluclip; [ ! -f "$CMD" ] || sed -i -e 's/^MOST=2\b.*/MOST=10                     # the owner and nine more people/' -e 's/"Both accounts are made already\."/"All accounts are made already."/' "$CMD"
 echo "  3/3 Setup"
 bash SETUP-SULUBOT-VPS.sh; R=$?
 if [ "$R" = 0 ]; then echo; echo "RESULT ok"; exit 0; fi
