@@ -668,7 +668,7 @@ def brand(name: str):
 def asset(name: str):
     if not re.fullmatch(r"[\w\-]+\.(js|css)", name) or not (WEB / name).is_file():
         raise HTTPException(404)
-    return FileResponse(WEB / name, media_type="text/css" if name.endswith(".css") else "text/javascript", headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"})
+    return FileResponse(WEB / name, media_type="text/css" if name.endswith(".css") else "text/javascript", headers={"Cache-Control": "public, no-cache"})        # kept, but asked about each time: an update shows at once
 
 
 @app.get("/favicon.ico")

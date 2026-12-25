@@ -12,7 +12,7 @@ main() {
     runuser -u suluclip -- env HOME=/opt/suluclip git -C /opt/suluclip/app show "origin/$b:scripts/sulubot/add-to-server.sh" </dev/null > /root/add-sulubot.sh || exit 1
     : > "$log"; chmod 600 "$log"
     systemd-run -q --collect --unit=sulubot-install --setenv=HOME=/root --setenv=SULUBOT_YES=1 bash -c "bash /root/add-sulubot.sh </dev/null >> $log 2>&1; rm -f /root/add-sulubot.sh" </dev/null || { echo "It could not be started."; exit 1; }
-    echo "Started. It takes about 10 minutes. You can lock your phone; paste the same line again to look."
+    echo "Started. It takes about 10 minutes, longer when SuluClip is busy. You can lock your phone; paste the same line again to look."
   fi
   while :; do
     now=$(wc -l < "$log"); [ "$now" -gt "$n" ] && { sed -n "$((n + 1)),${now}p" "$log"; n=$now; }

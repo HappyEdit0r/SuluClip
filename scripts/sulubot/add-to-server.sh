@@ -8,8 +8,23 @@ asapp() { runuser -u suluclip -- env HOME=/opt/suluclip "$@"; }
 stop() { echo; echo "  STOPPED: $*"; echo "RESULT failed"; exit 1; }
 cd "$APP" || stop "SuluClip is not on this server."
 echo; echo "  ADD SULUBOT TO SULUCLIP"; echo
-N=$(docker compose exec -T app python -c 'import json,urllib.request;d=json.load(urllib.request.urlopen("http://127.0.0.1:8787/healthz",timeout=8));print(d["live"]+d["videos"]+d["clips_waiting"])' 2>/dev/null) || stop "SuluClip does not answer. Start it first (SULUCLIP-RESTART.bat)."
-[ "$N" = 0 ] || stop "SuluClip is working on $N video(s), clip(s) or recording(s). Wait until it is finished, then run this again."
+work() { docker compose exec -T app python -c 'import json,urllib.request;d=json.load(urllib.request.urlopen("http://127.0.0.1:8787/healthz",timeout=8));print(d["live"],d["videos"],d["clips_waiting"])' </dev/null 2>/dev/null; }
+# nothing that is being recorded or made is ever cut off: this waits for a quiet moment, up to 12 hours, and goes on by itself
+quiet() {
+  local now was="" bad=0 end=$((SECONDS + ${SULUBOT_WAIT:-43200}))
+  while :; do
+    if now=$(work) && [ -n "$now" ]; then
+      bad=0; [ "$now" != "0 0 0" ] || return 0
+      if [ "$now" != "$was" ]; then set -- $now; was=$now
+        echo "  $(date +%H:%M) SuluClip is busy: $1 recording(s), $2 video(s), $3 clip(s) waiting. The update waits and then goes on by itself. You can close Termius."
+        [ "$1" = 0 ] || echo "        Want it sooner? Stop the recording in SuluClip."
+      fi
+    else bad=$((bad + 1)); [ "$bad" -lt 5 ] || stop "SuluClip does not answer. Start it first (SULUCLIP-RESTART.bat)."; fi
+    [ "$SECONDS" -lt "$end" ] || stop "SuluClip was busy for 12 hours. Stop the recording in SuluClip, then paste the line again."
+    sleep "${SULUBOT_STEP:-20}"
+  done
+}
+quiet
 [ -z "$(asapp git status --porcelain --untracked-files=no)" ] || stop "The code on the server was changed by hand. Nothing was changed."
 OLD=$(asapp git rev-parse HEAD); WAS=$(asapp git rev-parse --abbrev-ref HEAD)
 echo "  1/3 Backup"
@@ -22,8 +37,8 @@ if [ "$WAS" = "$BRANCH" ]; then asapp git merge -q --ff-only "origin/$BRANCH"; e
 CMD=/usr/local/sbin/suluclip; [ ! -f "$CMD" ] || sed -i -e 's/^MOST=2\b.*/MOST=10                     # the owner and nine more people/' -e 's/"Both accounts are made already\."/"All accounts are made already."/' "$CMD"
 echo "  3/3 Setup"
 bash SETUP-SULUBOT-VPS.sh; R=$?
+while [ "$R" = 3 ]; do quiet; bash SETUP-SULUBOT-VPS.sh; R=$?; done        # something started while it was building
 if [ "$R" = 0 ]; then echo; echo "RESULT ok"; exit 0; fi
-if [ "$R" = 3 ]; then echo "RESULT waiting"; exit 0; fi
 # not installed: the code goes back too, unless SuluBot was already running here before
 if [ "$WAS" != "$BRANCH" ] && ! docker compose exec -T app test -f studio/sulubot.py 2>/dev/null; then
   docker compose stop sulubot-api sulubot-bot sulubot-jobs sulubot-db sulubot-redis >/dev/null 2>&1
