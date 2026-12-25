@@ -11,7 +11,8 @@ echo
 say "This will:"
 say "  1. copy .env to a backup, and add SuluBot's own keys to it (nothing in it is changed)"
 say "  2. build SuluBot and start five small containers. No port is opened, Nginx is not touched"
-say "  3. restart SuluClip's app once (about 20 seconds) so it knows about SuluBot. Only when nothing is being made"
+say "  3. build SuluClip with the SuluBot section and restart it once (about 20 seconds), only when nothing is being made"
+say "     If it does not start, the version you have now comes back by itself"
 echo; ask "Go on?" || die "Nothing was changed."
 cp -p .env ".env.before-sulubot-$(date +%Y%m%d-%H%M%S)"
 add() { grep -q "^$1=." .env || { [ -z "$(tail -c1 .env)" ] || echo >> .env; echo "$1=$2" >> .env; }; }
@@ -25,7 +26,20 @@ dc up -d --no-deps sulubot-db sulubot-redis; dc up -d $BOT
 healthy || { dc logs --tail 30 $BOT; die "SuluBot didn't start. SuluClip was not touched. Undo: bash scripts/sulubot/remove.sh"; }
 say "SuluBot is running."
 add SULUBOT_URL "http://sulubot-api:8788"
+say "Building SuluClip with the SuluBot section (a few minutes)..."
+dc exec -T app test -f studio/sulubot.py 2>/dev/null || docker tag "$(docker inspect -f '{{.Image}}' "$(dc ps -q app)")" suluclip-app:before-sulubot
+dc build -q app
 N="$(busy)"
-if [ "$N" = 0 ]; then dc up -d app; say "SuluClip knows SuluBot now. Open it and look for SuluBot in the menu."
-else say "SuluClip is working on something ($N), so it was NOT restarted. When it is finished, run:  docker compose up -d app"; fi
+[ "$N" = 0 ] || { say "SuluBot runs, but SuluClip is working on something ($N), so it was NOT restarted."; say "When it is finished, run this again. That is quick."; exit 3; }
+dc up -d app
+if ! app_ok; then
+  dc logs --tail 30 app
+  say "SuluClip did not start with SuluBot. Going back to how it was."
+  if docker image inspect suluclip-app:before-sulubot >/dev/null 2>&1; then docker tag suluclip-app:before-sulubot suluclip-app:latest; fi
+  sed -i 's|^SULUBOT_URL=.*|# SULUBOT_URL=|' .env
+  dc up -d --no-build --force-recreate app
+  if app_ok; then die "SuluClip runs again as before. Its last messages are above."; else die "SuluClip does not answer. Look at: docker compose logs app"; fi
+fi
+dc exec -T app python -c 'import os,urllib.request;urllib.request.urlopen(os.environ["SULUBOT_URL"]+"/healthz",timeout=8)' || die "SuluClip runs, but it can't reach SuluBot. Look at: docker compose logs sulubot-api"
+say "Ready. Open SuluClip and look for SuluBot in the menu."
 say "Backups: run  bash BACKUP.sh  or add it to cron. Undo everything: bash scripts/sulubot/remove.sh"

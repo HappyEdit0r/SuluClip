@@ -1,6 +1,7 @@
 # SuluBot: one image, three programs (api, bot, jobs). Built from the repository's root:  docker build -f services/sulubot/Dockerfile .
 FROM node:22-slim AS build
 WORKDIR /bot
+ENV CI=true
 RUN npm install -g pnpm@10.28.0
 COPY services/sulubot/package.json services/sulubot/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
