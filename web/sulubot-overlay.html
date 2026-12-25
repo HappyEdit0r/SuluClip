@@ -2,20 +2,20 @@
 <style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:#fff;font:600 24px/1.35 "Segoe UI",system-ui,"Noto Sans Gurmukhi","Noto Sans Devanagari",sans-serif}
 #o{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:16px;box-sizing:border-box;gap:8px}.mid{justify-content:center!important;align-items:center;text-align:center}
-.m{background:rgba(8,8,8,.72);border-left:5px solid var(--c,#FF0000);border-radius:10px;padding:8px 14px;width:fit-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;animation:i .25s ease-out}.m b{color:var(--c,#ff7a7a)}
-.box{background:rgba(8,8,8,.82);border:3px solid var(--c,#FF0000);border-radius:22px;padding:22px 38px;animation:p .45s cubic-bezier(.2,1.5,.4,1)}.box small{display:block;font-size:22px;color:#d4d4d8;font-weight:600}.box b{display:block;font-size:46px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}.box p{margin:8px 0 0;font-size:24px;font-weight:600;max-width:640px;overflow-wrap:anywhere}.play{width:100%;flex:1;min-height:0;border:0;border-radius:14px}.big{font-size:92px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-.out{opacity:0;transform:translateY(10px);transition:.4s}.li{display:flex;gap:16px;background:rgba(8,8,8,.75);border-radius:10px;padding:8px 16px;width:340px;max-width:100%;box-sizing:border-box}.li b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li i{font-style:normal;color:#ff7a7a}
+.m{background:rgba(8,8,8,.72);border-left:5px solid var(--c,#FF8B33);border-radius:10px;padding:8px 14px;width:fit-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;animation:i .25s ease-out}.m b{color:var(--c,#FFB27A)}
+.box{background:rgba(8,8,8,.82);border:3px solid var(--c,#FF8B33);border-radius:22px;padding:22px 38px;animation:p .45s cubic-bezier(.2,1.5,.4,1)}.box small{display:block;font-size:22px;color:#d4d4d8;font-weight:600}.box b{display:block;font-size:46px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}.box p{margin:8px 0 0;font-size:24px;font-weight:600;max-width:640px;overflow-wrap:anywhere}.play{width:100%;flex:1;min-height:0;border:0;border-radius:14px}.big{font-size:92px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.out{opacity:0;transform:translateY(10px);transition:.4s}.li{display:flex;gap:16px;background:rgba(8,8,8,.75);border-radius:10px;padding:8px 16px;width:340px;max-width:100%;box-sizing:border-box}.li b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li i{font-style:normal;color:#FFB27A}
 .run{position:absolute;bottom:20px;white-space:nowrap;font-size:34px;font-weight:800;text-shadow:0 2px 8px #000;will-change:transform}
 @keyframes i{from{opacity:0;transform:translateX(-14px)}}@keyframes p{from{opacity:0;transform:scale(.6)}}
 </style></head><body><div id="o" aria-live="off"></div><script>
 "use strict";
-const o = document.getElementById("o"), RED = "#FF0000";
+const o = document.getElementById("o"), ACCENT = "#FF8B33";
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };   // text only: what viewers write is never read as HTML
 const WHAT = {superchat: "Super Chat", supersticker: "Super Sticker", member: "New member", milestone: "Member for", gift: "Gifted memberships", jewels: "Gift", online: "We are live"};
-const NAME = {owner: "#ffd600", moderator: "#5e84f1", member: "#2ba640", regular: "#7dd3fc", bot: "#ff7a7a"};
+const NAME = {owner: "#ffd600", moderator: "#5e84f1", member: "#2ba640", regular: "#7dd3fc", bot: "#FFB27A"};
 let kind = "", set = {}, queue = [], busy = false, to = 0, label = "", clock = 0, up = 0;
 const leave = e => { e.classList.add("out"); setTimeout(() => e.remove(), 450); };
-function box(small, big, text = "", color = RED, ms = 6000) { queue.push([small, big, text, color, ms]); if (queue.length > 20) queue.shift(); next(); }
+function box(small, big, text = "", color = ACCENT, ms = 6000) { queue.push([small, big, text, color, ms]); if (queue.length > 20) queue.shift(); next(); }
 function next() { if (busy || !queue.length) return; busy = true; const [s, b, t, c, ms] = queue.shift(), e = el("div", "box", el("small", "", s), el("b", "", b), ...(t ? [el("p", "", t)] : [])); e.style.setProperty("--c", c); o.className = "mid"; o.append(e); setTimeout(() => { leave(e); setTimeout(() => { busy = false; next(); }, 600); }, ms); }
 const hms = s => `${s >= 3600 ? Math.floor(s / 3600) + ":" : ""}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, "0")}:${String(s % 60).padStart(2, "0")}`;
 function tick() {
@@ -39,7 +39,7 @@ function got(e) {
   if (e.type === "song") song(e);
   if (e.type === "clip" && kind === "clip") o.replaceChildren(el("div", "m", el("b", "", "Latest clip"), " " + e.title));
   if (e.type === "clip" && kind === "progress") { const t = {waiting: "Clip asked for\u2026", making: "Making a clip\u2026", ready: "Clip ready!", shared: "Clip shared!", saved: "Replay saved!"}[e.status]; o.replaceChildren(); if (t) { const m = el("div", "m", el("b", "", "\u2702 "), t); o.append(m); setTimeout(() => m.isConnected && leave(m), e.status === "making" ? 120000 : 6000); } }
-  if (e.type === "winner") box("\ud83c\udf89 " + e.title, e.name, "", RED, 10000);
+  if (e.type === "winner") box("\ud83c\udf89 " + e.title, e.name, "", ACCENT, 10000);
   if (e.type === "points") o.replaceChildren(el("div", "m", el("b", "", e.name)), ...e.top.map((v, i) => el("div", "li", String(i + 1), el("b", "", v.name), el("i", "", v.points.toLocaleString()))));
   if (e.type === "text") run(e.text);
 }

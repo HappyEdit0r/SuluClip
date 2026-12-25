@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { count, drop, get, once, publish, put, queueWork } from "../core/bus.js";
-import { saveSettings, settings, type Settings } from "../core/settings.js";
+import { forgetSettings, saveSettings, settings, type Settings } from "../core/settings.js";
 import { fill, fromNightbot, pick, span, today } from "../core/text.js";
 import { RANK, YT, type ChatMessage, type ChatRole, type Live, type Port } from "../core/types.js";
 import { ask, Refused, type ClipStatus } from "../clip-events/suluclip.js";
@@ -47,14 +47,14 @@ const info = (k: Info, help: string): Built => ({ help, group: "Info", cool: 10,
 const points = (s: Settings) => s.points.on ? "" : "Points are switched off.", play = (s: Settings) => s.points.games ? "" : "Games are switched off.", ai = (s: Settings) => s.ai.on ? "" : "SuluAI is switched off.", songs = (s: Settings) => s.songs.on ? "" : "Song requests are switched off.";
 const offline = "The stream isn't live.";
 /** Commands with one job that would be a hole if a custom command could take their name. */
-const KEEP = /^(clip\d*|highlight|mark|lastclip|clipstatus|ai|translate|addcom|editcom|delcom|regular|permit|addquote|skipsong)$/;
+const KEEP = /^(clip\d*|invite|uninvite|highlight|mark|lastclip|clipstatus|ai|translate|addcom|editcom|delcom|regular|permit|addquote|skipsong)$/;
 export const reserved = (n: string) => KEEP.test(n);
 
 export const BUILT: Record<string, Built> = {
   hello: { help: "Says hello back.", group: "Chat", cool: 3, run: c => c.say(`Sat Sri Akal ${c.m.name} ji! Stream ch tuhadda swagat aa ❤️`) },
   help: { help: "How to use the bot.", group: "Chat", cool: 20, run: c => c.say(`I'm SuluBot 🤖 Type ${c.s.prefix}commands to see what I can do.`) },
   commands: { help: "Lists the commands you may use.", group: "Chat", cool: 20, run: async c => {
-    const own = await db.command.findMany({ where: { ws: c.m.ws, enabled: true }, orderBy: { name: "asc" }, take: 60 }), names = [...own.filter(x => c.may(x.role as ChatRole)).map(x => x.name), ...Object.keys(BUILT).filter(k => !["commands", "help"].includes(k) && BUILT[k]!.group !== "Moderators" && on(k, c.s) && c.may(roleOf(k, c.s)))];
+    const own = await db.command.findMany({ where: { ws: c.m.ws, enabled: true }, orderBy: { name: "asc" }, take: 60 }), names = [...own.filter(x => c.may(x.role as ChatRole)).map(x => x.name), ...Object.keys(BUILT).filter(k => !["commands", "help"].includes(k) && BUILT[k]!.group !== "Moderators" && on(k, c.s) && allowed(k, c.s, c.m))];
     let out = ""; for (const n of new Set(names)) { const next = `${out}${out ? " " : ""}${c.s.prefix}${n}`; if ([...next].length > 196) { out += " …"; break; } out = next; }
     return c.say(out); } },
   ping: { help: "Is the bot awake?", group: "Chat", cool: 5, run: c => c.say(`@${c.m.name} pong! 🏓 I'm here.`) },
@@ -109,6 +109,8 @@ export const BUILT: Record<string, Built> = {
   clip: clip("Clips the last 30 seconds. !clip 45 for another length.", c => { const n = Number(c.args[0]); return askClip(c, Number.isInteger(n) && n >= 5 && n <= 180 ? n : 30); }),
   clip30: clip("Clips the last 30 seconds.", c => askClip(c, 30)), clip60: clip("Clips the last 60 seconds.", c => askClip(c, 60)), clip90: clip("Clips the last 90 seconds.", c => askClip(c, 90)),
   highlight: clip("Tells SuluClip's AI to look at this moment.", c => mark(c, "highlight")), mark: clip("Marks this moment for later.", c => mark(c, "mark")),
+  invite: { help: "!invite @name lets someone use the clip commands. Only you can.", group: "Clips", role: "owner", missing: clipOff, run: c => invite(c, true) },
+  uninvite: { help: "!uninvite @name takes that back. Only you can.", group: "Clips", role: "owner", missing: clipOff, run: c => invite(c, false) },
   lastclip: clip("The newest clip you approved.", async c => { const x = await db.clipRequest.findFirst({ where: { ws: c.m.ws, url: { not: "" }, review: "approved" }, orderBy: { at: "desc" } }); return c.say(x ? `Last clip: ${x.title.slice(0, 60)} ${x.url}` : "No shared clip yet."); }, { role: "everyone", cool: 15 }),
   clipstatus: clip("Is SuluClip recording, and how is the last clip doing?", async c => {
     const r = await db.clipRequest.findFirst({ where: { ws: c.m.ws }, orderBy: { at: "desc" } }), live = await ask<ClipStatus>("status", c.m.ws).catch(() => null);
@@ -132,7 +134,26 @@ export const BUILT: Record<string, Built> = {
   permit: { help: "!permit @name lets someone post a link for one minute.", group: "Moderators", role: "moderator", run: async c => { const v = await named(c.m.ws, c.args.join(" ")); if (!v) return c.say("I don't know that person yet."); await put(`permit:${c.m.ws}:${v.uid}`, 1, 60); return c.say(`@${v.name} you may post a link now, for one minute.`); } },
   addquote: { help: "!addquote WORDS saves a quote.", group: "Moderators", role: "moderator", run: async c => { const text = c.args.join(" ").slice(0, 190); if (!text) return; if (await db.quote.count({ where: { ws: c.m.ws } }) >= 1000) return c.say("1000 quotes is the most."); await db.quote.create({ data: { ws: c.m.ws, text, by: c.m.name } }); return c.say(`Saved as quote #${await db.quote.count({ where: { ws: c.m.ws } })}.`); } },
 };
-export const roleOf = (k: string, s: Settings): ChatRole => { const r = s.cmds[k]?.role ?? BUILT[k]!.role ?? "everyone", v = typeof r === "function" ? r(s) : r; return BUILT[k]!.group === "Moderators" && RANK[v] < RANK.moderator ? "moderator" : v; };    // never opened to everyone
+async function invite(c: Ctx, yes: boolean) {
+  const P = c.s.prefix, name = c.args.join(" ").replace(/^@/, "").trim(), same = (x: string) => x.replace(/^@/, "").toLowerCase() === name.toLowerCase();
+  const v = yes ? await named(c.m.ws, name) : c.s.clips.invited.find(x => same(x.name));
+  if (yes && v && await db.viewer.count({ where: { ws: c.m.ws, platform: YT, name: { equals: v.name, mode: "insensitive" } } }) > 1) return c.say(`Two people are called ${v.name}. Pick the right one on the AutoClip page.`);
+  if (!v) return c.say(name ? yes ? "I don't know that person yet. They have to write in chat once." : "That person isn't invited." : `Use: ${P}${yes ? "" : "un"}invite @name`);
+  if (!await clipper(c.m.ws, { uid: v.uid, name: v.name }, yes)) return c.say("200 people is the most.");
+  await log(c.m.ws, "info", "audit", `${c.m.name} (chat): ${yes ? "invited" : "uninvited"} ${v.name} for clips`);
+  return c.say(yes ? `@${v.name} you can make clips now. Type ${P}clip` : `${v.name} can't make clips any more.`);
+}
+/** Adds or removes one person who may use the clip commands. False when the list is full. */
+export async function clipper(ws: string, p: { uid: string; name: string }, yes: boolean) {
+  forgetSettings(ws); const rest = (await settings(ws)).clips.invited.filter(x => x.uid !== p.uid); if (yes && rest.length >= 200) return false;
+  await saveSettings(ws, { clips: { invited: yes ? [...rest, p] : rest } }); return true;
+}
+const byInvite = (k: string, s: Settings) => s.clips.who === "invited" && typeof BUILT[k]!.role === "function" && BUILT[k]!.group === "Clips";
+/** May this person use this default command? Clip commands can be for the owner and invited people alone, moderators too have to be invited then. */
+export const allowed = (k: string, s: Settings, m: { uid: string; role: ChatRole }) => byInvite(k, s) ? m.role === "owner" || s.clips.invited.some(x => x.uid === m.uid) : RANK[m.role] >= RANK[roleOf(k, s)];
+/** What the dashboard shows: a role, or "invited". */
+export const forWhom = (k: string, s: Settings): ChatRole | "invited" => byInvite(k, s) ? "invited" : roleOf(k, s);
+export const roleOf = (k: string, s: Settings): ChatRole => { if (BUILT[k]!.role === "owner") return "owner"; const r = s.cmds[k]?.role ?? BUILT[k]!.role ?? "everyone", v = typeof r === "function" ? r(s) : r; return BUILT[k]!.group === "Moderators" && RANK[v] < RANK.moderator ? "moderator" : v; };    // never opened to everyone
 export const missing = (k: string, s: Settings) => BUILT[k]!.missing?.(s) ?? "";
 export const on = (k: string, s: Settings) => (s.cmds[k]?.on ?? true) && !missing(k, s);
 
@@ -179,7 +200,7 @@ export async function command(m: ChatMessage, say: Say, room: Room): Promise<boo
   }
   const key = name === "songrequest" ? "sr" : name, b = Object.hasOwn(BUILT, key) ? BUILT[key]! : null;
   if (!b) return false;
-  if (!on(key, s) || !may(roleOf(key, s))) return true;
+  if (!on(key, s) || !allowed(key, s, m)) return true;
   const cool = s.cmds[key]?.cool ?? b.cool ?? 0;
   if (cool && !may("moderator") && !await once(cool, "cmd", m.ws, key)) return true;
   await stat(); await db.$executeRaw`INSERT INTO "BuiltinUse" (ws, name, uses) VALUES (${m.ws}, ${key}, 1) ON CONFLICT (ws, name) DO UPDATE SET uses = "BuiltinUse".uses + 1`;

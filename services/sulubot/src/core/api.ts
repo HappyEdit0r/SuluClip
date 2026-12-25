@@ -5,7 +5,7 @@ import { z, ZodError } from "zod";
 import { Actions, Conditions, runs, Trigger } from "../automation/automations.js";
 import { approve, clipDone, decline } from "../clip-events/clips.js";
 import { ask, type ClipRow, type ClipStatus } from "../clip-events/suluclip.js";
-import { BUILT, missing, MOST, NAME, on, reserved, roleOf } from "../commands/commands.js";
+import { BUILT, clipper, forWhom, missing, MOST, NAME, on, reserved } from "../commands/commands.js";
 import { queue, step } from "../commands/songs.js";
 import { db } from "../database/client.js";
 import { draw } from "../giveaways/giveaways.js";
@@ -103,6 +103,7 @@ export async function buildApi(): Promise<FastifyInstance> {
   f.get("/v1/settings", async q => settings(q.ws));
   f.put("/v1/settings", async q => {
     const b = z.record(z.string(), z.unknown()).parse(q.body); need(q, Object.keys(b).every(k => k === "ai") ? "ai" : Object.keys(b).every(k => k === "countdown" || k === "overlayText") ? "obs" : "bot");
+    if (q.role !== "owner" && b.clips && typeof b.clips === "object") b.clips = Object.fromEntries(Object.entries(b.clips).filter(([k]) => k !== "who" && k !== "invited"));      // only the owner decides who may clip
     const s = await saveSettings(q.ws, b); await poke(q.ws);
     if (b.countdown) await publish(q.ws, { type: "countdown", ...s.countdown });
     if (b.overlayText !== undefined) await publish(q.ws, { type: "text", text: s.overlayText, at: Date.now(), stay: true });
@@ -118,7 +119,7 @@ export async function buildApi(): Promise<FastifyInstance> {
   };
   const any = (x: unknown) => x as Parameters<typeof list>[1];
   list("commands", any(db.command), Cmd, "bot", MOST, q => ({ by: q.who.name })); list("timers", any(db.timer), Tim, "bot", 50); list("automations", any(db.automation), Auto, "auto", 100, undefined, a => ({ ...a, works: runs(a as { trigger: unknown; actions: unknown }) }));
-  f.get("/v1/defaults", async q => { const s = await settings(q.ws), uses = await db.builtinUse.findMany({ where: { ws: q.ws } }); return Object.entries(BUILT).map(([name, b]) => ({ name, help: b.help, group: b.group, on: s.cmds[name]?.on ?? true, works: on(name, s), missing: missing(name, s), role: roleOf(name, s), cool: s.cmds[name]?.cool ?? b.cool ?? 0, uses: uses.find(u => u.name === name)?.uses ?? 0 })); });
+  f.get("/v1/defaults", async q => { const s = await settings(q.ws), uses = await db.builtinUse.findMany({ where: { ws: q.ws } }); return Object.entries(BUILT).map(([name, b]) => ({ name, help: b.help, group: b.group, on: s.cmds[name]?.on ?? true, works: on(name, s), missing: missing(name, s), role: forWhom(name, s), cool: s.cmds[name]?.cool ?? b.cool ?? 0, uses: uses.find(u => u.name === name)?.uses ?? 0 })); });
   f.put("/v1/defaults/:name", async q => { need(q, "bot"); const name = (q.params as { name: string }).name; if (!Object.hasOwn(BUILT, name)) throw new No(404, "There is no such command."); const b = z.object({ on: z.boolean().optional(), role: role.optional(), cool: z.number().int().min(0).max(3600).optional() }).parse(q.body), s = await settings(q.ws); await saveSettings(q.ws, { cmds: { [name]: { ...s.cmds[name], ...b } } }); await poke(q.ws); return { ok: true }; });
   f.get("/v1/export", async q => ({ sulubot: 1, commands: (await db.command.findMany({ where: { ws: q.ws }, orderBy: { name: "asc" } })).map(({ id: _, ws: __, uses: ___, by: ____, ...c }) => c), timers: (await db.timer.findMany({ where: { ws: q.ws }, orderBy: { name: "asc" } })).map(t => ({ name: t.name, messages: t.messages, everyMin: t.everyMin, minLines: t.minLines, random: t.random, enabled: t.enabled })) }));
   f.post("/v1/import", async q => {
@@ -177,6 +178,9 @@ export async function buildApi(): Promise<FastifyInstance> {
   f.delete("/v1/songs/:id", async q => { need(q, "chat"); await db.song.updateMany({ where: { id: one(q), ws: q.ws, status: "waiting" }, data: { status: "removed" } }); return { ok: true }; });
 
   // clips and highlights
+  // who may make clips: only the owner invites
+  f.put("/v1/clippers", async q => { if (q.role !== "owner") throw new No(403, "Only the owner can invite people."); const p = Person.parse(q.body); if (!await clipper(q.ws, p, true)) throw new No(400, "200 people is the most."); await poke(q.ws); return { ok: true }; });
+  f.post("/v1/clippers/remove", async q => { if (q.role !== "owner") throw new No(403, "Only the owner can do that."); await clipper(q.ws, { uid: Person.pick({ uid: true }).parse(q.body).uid, name: "" }, false); await poke(q.ws); return { ok: true }; });
   f.get("/v1/clips", async q => db.clipRequest.findMany({ where: { ws: q.ws }, orderBy: { at: "desc" }, take: 60 }));
   f.post("/v1/clips", async q => { need(q, "clip"); const b = z.object({ seconds: z.number().int().min(5).max(180) }).parse(q.body); if (!await once(5, "dashclip", q.ws)) throw new No(429, "A clip was just asked for."); const r = await db.clipRequest.create({ data: { ws: q.ws, platform: "", uid: q.who.id, name: q.who.name, kind: "clip", seconds: b.seconds } }); await queueWork({ do: "clip", ws: q.ws, id: r.id }, `clip-${r.id}`); return r; });
   f.post("/v1/clips/:id/approve", async q => { need(q, "publish"); if (!await approve(q.ws, one(q))) throw new No(409, "That clip isn't waiting for approval."); return { ok: true }; });

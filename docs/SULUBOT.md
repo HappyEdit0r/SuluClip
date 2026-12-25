@@ -46,6 +46,8 @@ Paste keys only into that page, never into a chat or a file. They are stored loc
 
 A command without anything true to say stays quiet. Your own command of the same name wins, except over the ones that do something, such as `!clip`. Custom Commands can be exported to a file and imported again; a list from Nightbot's API works too, except commands that use `urlfetch` or `eval`.
 
+**Who can clip.** Only you and the people you invite: on the AutoClip page under "People who can make clips", or in chat with `!invite @name` and `!uninvite @name`. Only the owner can invite. Someone shows up in the list once they have written in your chat.
+
 **Clips from chat need a running SuluClip recording.** SULUBOT can't clip a stream that nobody is recording. If you use OBS's replay buffer, the OBS bridge can save that instead.
 
 **Auto best clips.** Switch it on at the top of the AutoClip page and join your channel. When you go live, SuluClip records by itself and the AI cuts the best moments. The list under the switch says what is missing: the AI, the speech model, YouTube, or room on the server. Private streams can't be recorded.

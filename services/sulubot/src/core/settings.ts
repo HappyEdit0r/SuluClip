@@ -16,7 +16,8 @@ export const Settings = z.object({
   /** changes to the default commands: off, another role, another pause */
   cmds: z.record(z.string().regex(/^[a-z0-9]{1,20}$/), z.object({ on: z.boolean().optional(), role: role.optional(), cool: z.number().int().min(0).max(3600).optional() })).default({}),
   welcome: z.object({ on: z.boolean().default(false), who: z.enum(["new", "all"]).default("new"), text: line(180, "Sat Sri Akal {user}! Stream ch tuhadda swagat aa ❤️"), perMin: int(1, 10, 3) }).prefault({}),
-  clips: z.object({ on: z.boolean().default(true), role: role.default("moderator"), cooldown: int(5, 3600, 20), userCooldown: int(5, 3600, 60), perHour: int(1, 60, 12) }).prefault({}),
+  /** who: "invited" is the owner and the people the owner picked, by their YouTube channel id; "role" is everyone from a role up */
+  clips: z.object({ on: z.boolean().default(true), who: z.enum(["invited", "role"]).default("invited"), invited: z.array(z.object({ uid: z.string().min(1).max(100), name: z.string().max(80) })).max(200).default([]), role: role.default("moderator"), cooldown: int(5, 3600, 20), userCooldown: int(5, 3600, 60), perHour: int(1, 60, 12) }).prefault({}),
   announce: z.object({ on: z.boolean().default(false), needApproval: z.boolean().default(true), everyClip: z.boolean().default(false), creator: line(80) }).prefault({}),
   ai: z.object({ on: z.boolean().default(false), role: role.default("everyone"), perDay: int(1, 5000, 200), userCooldown: int(5, 3600, 30), chars: int(60, 190, 160),
     persona: z.enum(["punjabi", "friendly", "calm", "own"]).default("punjabi"), own: line(300), lang: z.enum(["auto", "en", "pa", "rpa", "hi", "ur", "rur"]).default("auto"), about: line(600) }).prefault({}),

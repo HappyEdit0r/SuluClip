@@ -11,7 +11,7 @@ import { env } from "../src/core/config.js";
 import { Engine } from "../src/core/engine.js";
 import { Hub, type Link } from "../src/core/hub.js";
 import { clean, startJobs } from "../src/core/jobs.js";
-import { forgetSettings, saveSettings } from "../src/core/settings.js";
+import { forgetSettings, saveSettings, settings } from "../src/core/settings.js";
 import type { ChatMessage, Live, OutJob, Port } from "../src/core/types.js";
 import { db } from "../src/database/client.js";
 import { migrate } from "../src/database/migrate.js";
@@ -77,7 +77,20 @@ describe("giveaways", () => {
   });
 });
 describe("clips from chat", () => {
-  const ask = async () => { await say("!clip30", { role: "moderator" }); return (await db.clipRequest.findFirst({ where: { ws: A } }))!; };
+  const sent = async (t: string) => { said.length = 0; await say(t); return said[0] ?? ""; }, mods = () => saveSettings(A, { clips: { who: "role" } });
+  it("everyone can chat, only the owner and invited people can clip, and only the owner invites", async () => {
+    const n = () => db.clipRequest.count(), owner = (t: string) => say(t, { role: "owner", uid: "own", name: "Boss" }), rest = async () => { for (const k of await redis.keys("*")) if (/clip/.test(k)) await redis.del(k); };
+    await say("hello all"); await mod("hi"); await say("!clip30"); await mod("!clip30"); expect(await n()).toBe(0); expect(await sent("!commands")).not.toContain("!clip");
+    await mod("!invite @Ann"); await say("!clip30"); expect(await n()).toBe(0);                                   // a moderator can't invite
+    await owner("!invite @Nobody"); expect(said.at(-1)).toContain("don't know"); await owner("!invite @ann"); expect(said.at(-1)).toContain("you can make clips now"); expect((await settings(A)).clips.invited).toEqual([{ uid: "u1", name: "Ann" }]);
+    await say("!clip30"); expect(await n()).toBe(1); await rest(); await say("!clip30", { uid: "u2", name: "Ann" }); expect(await n()).toBe(1);      // the same name is not the same person
+    await owner("!clip30"); expect(await n()).toBe(2); await rest(); await owner("!uninvite Ann"); await say("!clip30"); expect(await n()).toBe(2); await owner("!invite Ann"); expect(said.at(-1)).toContain("Two people"); expect((await settings(A)).clips.invited).toEqual([]);
+    expect((await api("PUT", "/v1/clippers", { uid: "mod", name: "Mo" })).code).toBe(200); await mod("!clip30"); expect(await n()).toBe(3); expect((await api("GET", "/v1/defaults")).d.find((x: { name: string }) => x.name === "clip30").role).toBe("invited"); await api("POST", "/v1/clippers/remove", { uid: "mod" }); expect((await settings(A)).clips.invited).toEqual([]);
+    await saveSettings(A, { clips: { who: "role" } }); await rest(); await mod("!clip30"); expect(await n()).toBe(4);
+    const admin = { id: B, name: "Helper", admin: false }; await db.member.create({ data: { ws: A, userId: B, name: "Helper", role: "administrator" } });
+    expect((await api("PUT", `/v1/clippers?ws=${A}`, { uid: "x", name: "X" }, admin)).code).toBe(403); await api("PUT", `/v1/settings?ws=${A}`, { clips: { perHour: 9, who: "invited", invited: [{ uid: "x", name: "X" }] } }, admin); expect((await settings(A)).clips).toMatchObject({ perHour: 9, who: "role", invited: [] });
+  });
+  const ask = async () => { await mods(); await say("!clip30", { role: "moderator" }); return (await db.clipRequest.findFirst({ where: { ws: A } }))!; };
   it("only moderators, one at a time, and the request reaches SuluClip once", async () => {
     await say("!clip30"); expect(await db.clipRequest.count()).toBe(0); const r = await ask(); await say("!clip", { role: "moderator", uid: "u9" }); expect(await db.clipRequest.count()).toBe(1); expect(said.at(-1)).toContain("just made");
     await makeClip(A, r.id); await makeClip(A, r.id); const c = clip.seen.filter(s => s.path.endsWith("/clip")); expect(c).toHaveLength(1); expect(c[0]!.body).toMatchObject({ ws: A, seconds: 30, req: r.id }); expect(c[0]!.headers["x-sb-sign"]).toMatch(/^[0-9a-f]{64}$/);
@@ -111,7 +124,7 @@ describe("timers, AI and automations", () => {
     await saveSettings(A, { ai: { on: true } }); const stop = await startJobs(), hub = new Hub(); hub.links.set(A, { link: { ...port, live, start() {}, stop: async () => {}, isMod() {} } as Link, stamp: "x", channel: "UCme" }); vi_sync(hub); await hub.start();
     (hub as unknown as { tellLive(ws: string): void }).tellLive(A); await until(() => clip.seen.some(s => s.path.endsWith("/live"))); expect(clip.seen.find(s => s.path.endsWith("/live"))!.body).toEqual({ ws: A, channel: "UCme", video: live.video });
     await say("!ai ki haal aa?"); await until(() => said.includes("@Ann GG veere!")); expect(clip.seen.find(s => s.path.endsWith("/ai"))!.body).toMatchObject({ text: "ki haal aa?", persona: "punjabi", translate: false }); await say("!translate english ki haal aa", { uid: "u7" }); await until(() => clip.seen.some(s => s.body.translate)); expect(clip.seen.find(s => s.body.translate)!.body).toMatchObject({ lang: "en", text: "ki haal aa" });
-    await say("!clip", { role: "moderator" }); await until(() => said.some(s => s.includes("clipping the last 30"))); await hub.stop(); await stop(); await clean();
+    await saveSettings(A, { clips: { who: "role" } }); await say("!clip", { role: "moderator" }); await until(() => said.some(s => s.includes("clipping the last 30"))); await hub.stop(); await stop(); await clean();
   });
 });
 function vi_sync(h: Hub) { h.sync = async () => {}; }
@@ -135,7 +148,7 @@ describe("Nightbot-style commands", () => {
   });
   it("the owner can switch a default off, change who may use it, but never open !addcom to everyone", async () => {
     await saveSettings(A, { cmds: { ping: { on: false }, uptime: { role: "moderator" }, addcom: { role: "everyone" } } }); expect(await sent("!ping")).toBe(""); expect(await sent("!uptime")).toBe(""); expect(await sent("!uptime", { role: "moderator" })).not.toBe(""); await say("!addcom !a b"); expect(await db.command.count()).toBe(0);
-    await db.command.create({ data: { ws: A, name: "hello", reply: "mine" } }); await db.command.create({ data: { ws: A, name: "clip30", reply: "not me" } }); expect(await sent("!hello")).toBe("mine"); expect(await sent("!clip30", { role: "moderator" })).toBe(""); expect(await db.clipRequest.count()).toBe(1);
+    await db.command.create({ data: { ws: A, name: "hello", reply: "mine" } }); await db.command.create({ data: { ws: A, name: "clip30", reply: "not me" } }); expect(await sent("!hello")).toBe("mine"); expect(await sent("!clip30", { role: "owner" })).toBe(""); expect(await db.clipRequest.count()).toBe(1);
   });
   it("random answers, counting, lurking, quotes, the game", async () => {
     await db.command.create({ data: { ws: A, name: "r", reply: "one\ntwo\n", random: true, cooldown: 0, userCooldown: 0 } }); const got = new Set<string>(); for (let i = 0; i < 30; i++) got.add(await sent("!r")); expect([...got].sort()).toEqual(["one", "two"]); await say("!ping"); await say("!ping", { uid: "u2" }); expect(await db.builtinUse.findFirst({ where: { name: "ping" } })).toMatchObject({ uses: 1 });
