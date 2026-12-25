@@ -15,7 +15,7 @@ import { newToken, sha, verify } from "../security/crypto.js";
 import { log } from "../security/log.js";
 import { PERMS, permsOf, ROLES, type Perm, type Role } from "../security/perms.js";
 import { BOT, ME } from "../youtube/client.js";
-import { youtube } from "../youtube/routes.js";
+import { shared, youtube } from "../youtube/routes.js";
 import { count, drop, get, listen, live, once, poke, publish, queueOut, queueWork, recent, redis } from "./bus.js";
 import { env } from "./config.js";
 import { No } from "./no.js";
@@ -23,7 +23,7 @@ import { role, saveSettings, settings } from "./settings.js";
 import { fromNightbot } from "./text.js";
 import { YT } from "./types.js";
 
-interface Who { id: string; name: string; admin: boolean }
+interface Who { id: string; name: string; admin: boolean; /** who set SuluClip up; only told for the other accounts */ owner?: string }
 declare module "fastify" { interface FastifyRequest { raw_: string; who: Who; ws: string; may: Set<Perm>; role: Role } }
 const id = z.string().uuid(), word = z.string().trim().toLowerCase().transform(x => x.replace(/^[!?.$]/, "")).pipe(z.string().regex(NAME, "letters, numbers, - and _ only"));
 const Cmd = z.object({ name: word, aliases: z.array(word).max(10).default([]), reply: z.string().trim().min(1).max(2000), random: z.boolean().default(false), role: role.default("everyone"),
@@ -87,7 +87,7 @@ export async function buildApi(): Promise<FastifyInstance> {
   });
 
   // ---- the dashboard
-  f.get("/v1/me", async q => ({ ws: q.ws, role: q.role, perms: [...q.may], all: PERMS, roles: ROLES, kinds: OVERLAYS,
+  f.get("/v1/me", async q => ({ shared: !!await shared(q), own: !!await db.connection.count({ where: { ws: q.who.id, platform: ME } }), ws: q.ws, role: q.role, perms: [...q.may], all: PERMS, roles: ROLES, kinds: OVERLAYS,
     workspaces: [{ ws: q.who.id, name: "Mine", role: "owner" }, ...(await db.member.findMany({ where: { userId: q.who.id } })).map(m => ({ ws: m.ws, name: m.name, role: m.role }))] }));
   f.get("/v1/overview", async q => {
     const since = new Date(Date.now() - 86400000), from = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10), [conns, days, waiting, review, viewers, events, ai, clip, now] = await Promise.all([db.connection.findMany({ where: { ws: q.ws, platform: { in: [ME, BOT] } } }), db.dayStat.findMany({ where: { ws: q.ws, platform: YT, day: { gte: from } }, orderBy: { day: "asc" } }),

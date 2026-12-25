@@ -80,6 +80,14 @@ m, path, hd, raw = seen[-1]
 low = {k.lower(): v for k, v in hd.items()}
 ok("a signed-in request is passed on, signed", r.status_code == 200 and sulubot.check(m, path, low, raw), r.text)
 ok("who is asking comes from the sign-in, not from the browser", json.loads(low["x-sb-who"])["id"] == b.id and json.loads(low["x-sb-who"])["admin"] is False)
+with db.engine.begin() as x:
+    x.execute(db.users.update().where(db.users.c.id == a.id).values(is_admin=True))
+sulubot._boss = (0.0, "")
+who = lambda u: json.loads(sulubot._who(auth.get_user(u.id) if hasattr(auth, "get_user") else types.SimpleNamespace(id=u.id, name="", is_admin=u.id == a.id)))
+ok("the other account is told who the owner is, the owner isn't", who(b)["owner"] == a.id and "owner" not in who(a))
+with db.engine.begin() as x:
+    x.execute(db.users.update().where(db.users.c.id == a.id).values(is_admin=False))
+sulubot._boss = (0.0, "")
 ok("the sign-in cookie never leaves SuluClip", "cookie" not in low)
 ok("another website can't press buttons", c.put("/api/sulubot/v1/settings", json={}, cookies=cookie, headers={"origin": "https://evil.example", "sec-fetch-site": "cross-site"}).status_code == 403)
 ok("strange addresses are refused", c.get("/api/sulubot/v1/..%2f..%2finternal", cookies=cookie).status_code == 404)
