@@ -12,12 +12,8 @@ import { BOT, budget, COST, google, Google, ME, SEARCHES, type J } from "./clien
 import { checkCode, Keyring, revoke, startCode, type App, type Tokens } from "./oauth.js";
 
 const Which = z.enum([ME, BOT]), row = (ws: string, platform: string) => db.connection.findUnique({ where: { ws_platform: { ws, platform } } });
-/** The owner's Google project, for the other accounts in their own workspace: they don't have to make one. It stays on the server; the page only hears that it is there. */
-export async function shared(q: FastifyRequest): Promise<App | null> {
-  if (q.ws !== q.who.id || q.who.admin || !q.who.owner || q.who.owner === q.who.id) return null;
-  for (const p of [ME, BOT]) { const r = await row(q.who.owner, p); if (r) try { const s = unseal<App>(r.secret, `${r.ws}:${r.platform}`); if (s.clientId && s.clientSecret) return { clientId: s.clientId, clientSecret: s.clientSecret }; } catch { /* unreadable: as if it wasn't there */ } }
-  return null;
-}
+/** One bot, the owner's: the other accounts help with it and don't connect a channel. Someone who connected one before keeps it. */
+export const guest = async (w: FastifyRequest["who"]) => !w.admin && !!w.owner && w.owner !== w.id && !await db.connection.count({ where: { ws: w.id, platform: { in: [ME, BOT] } } });
 const OLD = ["discord", "twitch"];                            // what SuluBot was before it was for YouTube only
 export function youtube(f: FastifyInstance, need: (q: FastifyRequest, p: Perm) => void) {
   const which = (q: FastifyRequest) => Which.parse((q.params as { p: string }).p), say = (q: FastifyRequest, t: string) => log(q.ws, "info", "audit", `${q.who.name}: ${t}`);
@@ -28,8 +24,8 @@ export function youtube(f: FastifyInstance, need: (q: FastifyRequest, p: Perm) =
     return { youtube: one(ME), bot: one(BOT), joined: !!me?.enabled, live: await live(q.ws), speakAs: (await settings(q.ws)).bot.speakAs };
   });
   f.post("/v1/connect/:p/start", async q => {
-    need(q, "connect"); const p = which(q), b = z.object({ clientId: z.string().trim().max(200).regex(/^[\w.\-]*$/).default(""), clientSecret: z.string().trim().max(200).default("") }).parse(q.body); let app: App = b;
-    if (!b.clientId) { const other = await row(q.ws, p) ?? await row(q.ws, p === ME ? BOT : ME); const s = other ? unseal<App>(other.secret, `${q.ws}:${other.platform}`) : await shared(q); if (!s) throw new No(400, "Paste the Client ID first."); app = { clientId: s.clientId, clientSecret: s.clientSecret }; }      // the second channel uses the same Google project
+    need(q, "connect"); if (await guest(q.who)) throw new No(403, "The owner of this SuluClip runs the bot. You don't have to connect anything."); const p = which(q), b = z.object({ clientId: z.string().trim().max(200).regex(/^[\w.\-]*$/).default(""), clientSecret: z.string().trim().max(200).default("") }).parse(q.body); let app: App = b;
+    if (!b.clientId) { const other = await row(q.ws, p) ?? await row(q.ws, p === ME ? BOT : ME); const s = other ? unseal<App>(other.secret, `${q.ws}:${other.platform}`) : null; if (!s) throw new No(400, "Paste the Client ID first."); app = { clientId: s.clientId, clientSecret: s.clientSecret }; }      // the second channel uses the same Google project
     else if (!/^\d+-\w+\.apps\.googleusercontent\.com$/.test(b.clientId)) throw new No(400, "That isn't a Client ID. It ends in .apps.googleusercontent.com");
     if (!app.clientSecret) throw new No(400, "Paste the Client secret too.");
     let c; try { c = await startCode(app); } catch (e) { throw new No(400, (e as Error).message); }

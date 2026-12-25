@@ -121,7 +121,7 @@ _boss = (0.0, "")          # the owner's id, looked up once a minute
 
 
 def _owner() -> str:
-    """The one who set this SuluClip up: the first admin. The other accounts connect YouTube through that Google project."""
+    """The one who set this SuluClip up: the first admin. The other accounts help with that one's bot."""
     global _boss
     if time.monotonic() > _boss[0]:
         with db.engine.connect() as c:

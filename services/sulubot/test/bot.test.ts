@@ -196,14 +196,13 @@ describe("connecting", () => {
       await api("POST", "/v1/leave"); await hub.sync(A); expect(hub.links.size).toBe(0); expect((await api("GET", "/v1/overview")).d).toMatchObject({ joined: false, live: null }); await api("DELETE", "/v1/connections/bot"); expect(g.seen.at(-1)!.path).toBe("/revoke"); expect(await db.connection.count()).toBe(1);
     } finally { await hub.stop(); await g.close(); }
   }, 30000);
-  it("another account uses the owner's Google project without seeing it, for its own channel only", async () => {
-    const bob = { id: B, name: "Bob", admin: false, owner: A }, g = await pretend(); try {
-      expect((await api("GET", "/v1/me", undefined, bob)).d).toMatchObject({ shared: false, own: false }); expect((await api("POST", "/v1/connect/youtube/start", {}, bob)).code).toBe(400);                          // the owner hasn't done it yet
-      g.signedIn = "UCme"; await api("POST", "/v1/connect/youtube/start", { clientId: CID, clientSecret: "GOCSPX-verysecret" }); expect((await api("POST", "/v1/connect/youtube/check")).d.ok).toBe(true); expect((await api("GET", "/v1/me")).d).toMatchObject({ shared: false, own: true });
-      const me = (await api("GET", "/v1/me", undefined, bob)).d; expect(me).toMatchObject({ shared: true, own: false }); expect((await api("GET", "/v1/me", undefined, { id: B, name: "Bob", admin: false })).d.shared).toBe(false);
-      g.signedIn = "UCbot"; const c = await api("POST", "/v1/connect/youtube/start", {}, bob); expect(c.code).toBe(200); const done = (await api("POST", "/v1/connect/youtube/check", undefined, bob)).d; expect(done.ok).toBe(true); expect(JSON.stringify([me, c.d, done, (await api("GET", "/v1/connections", undefined, bob)).d])).not.toMatch(/GOCSPX|apps\.googleusercontent/);
-      expect((await db.connection.findMany({ orderBy: { ws: "asc" } })).map(x => [x.ws, (x.meta as any).id])).toEqual([[A, "UCme"], [B, "UCbot"]]); expect((await api("GET", "/v1/me", undefined, bob)).d.own).toBe(true);
-      await api("PUT", `/v1/members/${B}`, { role: "administrator" }); expect((await api("GET", `/v1/me?ws=${A}`, undefined, bob)).d).toMatchObject({ shared: false, role: "administrator" }); expect((await api("POST", `/v1/connect/youtube/start?ws=${A}`, {}, bob)).code).toBe(403);                        // a helper still can't touch the owner's sign-in
+  it("the other accounts use the owner's bot: nothing to connect, nothing to see until they are let in", async () => {
+    const bob = { id: B, name: "Bob", admin: false, owner: A }, keys = { clientId: CID, clientSecret: "x" }, g = await pretend(); try {
+      expect((await api("GET", "/v1/me")).d).toMatchObject({ guest: false, workspaces: [{ name: "Mine" }] }); expect((await api("GET", "/v1/me", undefined, bob)).d).toMatchObject({ guest: true, workspaces: [] });
+      for (const p of ["youtube", "bot"]) expect((await api("POST", `/v1/connect/${p}/start`, keys, bob)).code).toBe(403); expect((await api("GET", `/v1/overview?ws=${A}`, undefined, bob)).code).toBe(404);
+      await api("PUT", `/v1/members/${B}`, { role: "administrator" }); expect((await api("GET", "/v1/me", undefined, bob)).d.workspaces).toMatchObject([{ ws: A, role: "administrator" }]); expect((await api("GET", `/v1/overview?ws=${A}`, undefined, bob)).code).toBe(200); expect((await api("POST", `/v1/connect/youtube/start?ws=${A}`, keys, bob)).code).toBe(403);
+      expect((await api("GET", "/v1/me", undefined, { id: B, name: "Bob", admin: false })).d.guest).toBe(false);                    // SuluClip on someone's own computer
+      await db.connection.create({ data: { ws: B, platform: "youtube", label: "Bob", secret: "x" } }); expect((await api("GET", "/v1/me", undefined, bob)).d).toMatchObject({ guest: false, workspaces: [{ name: "Mine" }, { ws: A }] });        // connected one before this: it stays
     } finally { await g.close(); }
   }, 30000);
   it("what was saved for Discord and Twitch stays, unused, until the owner deletes it", async () => {

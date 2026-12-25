@@ -90,4 +90,4 @@
 @media (prefers-reduced-motion:reduce){#sbot *{animation:none!important;transition:none!important}}
 /* in SuluClip's own menu */
 .sb-navface{flex:none;display:block;width:20px;height:20px}.sb-navface .sb-face{width:20px;height:20px}
-.sb-team p{max-width:74ch;line-height:1.6}.sb-team p+p{margin-top:10px}
+#sbot.helper :is(.sb-menu,.sb-tabs) :is([data-p=connections],[data-p=join],[data-p=leave]){display:none}
