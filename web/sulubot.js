@@ -301,7 +301,7 @@ const SB = (() => {
     q(".sb-menu [aria-current]")?.scrollIntoView({block: "nearest"}); const box = q(".sb-in"); if (moved) { box.innerHTML = `<div class="sb-empty">Loading…</div>`; up(); }
     let html;
     try {
-      if (!st.me) { st.on = await api("/api/sulubot/status"); if (st.on.on && st.on.up) { [st.me, st.set] = await Promise.all([get("me"), get("settings")]); q(".sb-say").hidden = !has("chat"); recall(); openLive(); look().catch(() => {}); } }
+      if (!st.me) { st.on = await api("/api/sulubot/status"); if (st.on.on && st.on.up) { if (!st.ws) await lastBot(); [st.me, st.set] = await Promise.all([get("me"), get("settings")]); q(".sb-say").hidden = !has("chat"); recall(); openLive(); look().catch(() => {}); } }
       const off = !st.on.on || !st.on.up; b.classList.toggle("off", off);
       html = !st.on.on ? card("SULUBOT is ready to be switched on", "Your stream. Your chat. Your bot. It isn't running on this SuluClip yet.", `<ol><li>On your own computer: double-click <b>SETUP-SULUBOT.bat</b>, then <b>START-SULUBOT.bat</b>.</li><li>On a server: run <b>SETUP-SULUBOT-VPS.sh</b>.</li></ol>`)
         : !st.on.up ? card("SULUBOT isn't answering", "It may be starting. SuluClip itself works as usual.", "", btn("retry", "Try again", "main")) : (st.on.bot && st.on.jobs ? "" : `<div class="sb-warn"><span>A part of SULUBOT isn't running${st.on.bot ? "" : " (chat)"}${st.on.jobs ? "" : " (jobs)"}. Start SULUBOT again.</span></div>`) + await (PAGE[page] || PAGE.overview)();
@@ -317,6 +317,12 @@ const SB = (() => {
   const again = async (msg, reload) => { if (msg) toast(msg, "ok"); if (reload) st.me = null; await draw(); }, up = () => q(".sb-scroll")?.scrollTo(0, 0);
   /** Phones often reload this page while you are on Google's: the code is remembered for this tab. */
   const keep = c => { st.code = c; try { c ? sessionStorage.setItem("sbcode", JSON.stringify(c)) : sessionStorage.removeItem("sbcode"); } catch { /* works without */ } };
+  /** "Whose bot" stays chosen when the page loads again: kept on this device, for this account, for as long as the owner lets them in. */
+  const botKey = () => "sbws:" + (S.status.user?.id || "");
+  async function lastBot() {
+    let ws = ""; try { ws = localStorage.getItem(botKey()) || ""; } catch { /* works without */ }
+    if (ws && (await get("me")).workspaces.some(w => w.ws === ws)) st.ws = ws;
+  }
   function recall() { if (st.code) return; try { const c = JSON.parse(sessionStorage.getItem("sbcode") || "null"); if (c && c.until > Date.now() && c.ws === st.ws) { st.code = c; setTimeout(check, 500); } } catch { /* works without */ } }
   async function check() {
     const c = st.code; if (!c) return;
@@ -365,7 +371,7 @@ const SB = (() => {
     async connect(d) { const b = q("#sbKeys"), c = await post(`connect/${d.p}/start`, b ? read(b) : {}); st.same = null; keep({...c, p: d.p, ws: st.ws}); await draw(); q(".sb-code")?.scrollIntoView({block: "center"}); setTimeout(check, c.every * 1000); }, stopcode: () => { keep(null); draw(); }, async useme() { st.set = await put("settings", {bot: {speakAs: "me"}}); keep(null); st.same = null; await again("SULUBOT writes as your channel now."); }, async usebot() { st.set = await put("settings", {bot: {speakAs: "bot"}}); await again(); },
     async disconnect(d) { if (!await ask("Disconnect this channel?", "Its sign-in is deleted here and taken back at Google. Your commands and points stay.", "Disconnect", true)) return; await del(`connections/${d.p}`); st.test = null; await again("Disconnected"); },
     async wipeold() { if (!await ask("Delete the old Discord and Twitch data?", "The saved sign-ins, tickets and role menus are deleted. It can't be brought back.", "Delete it", true)) return; await post("leftovers/delete", {sure: true}); await again("Deleted"); },
-    ws: d => { st.ws = d.ws === S.status.user?.id ? "" : d.ws; closeLive(); st.draft = st.test = st.o = null; again("", true); },
+    ws: d => { st.ws = d.ws === S.status.user?.id ? "" : d.ws; try { st.ws ? localStorage.setItem(botKey(), st.ws) : localStorage.removeItem(botKey()); } catch { /* works without */ } closeLive(); st.draft = st.test = st.o = null; again("", true); },
   };
   document.addEventListener("click", async e => {
     const b = e.target.closest?.("#sbot [data-sb]");
