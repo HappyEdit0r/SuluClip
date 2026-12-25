@@ -4,6 +4,7 @@ process.env.SULUBOT_DATABASE_URL ??= "postgresql://postgres@127.0.0.1:55432/sulu
 process.env.SULUBOT_REDIS_URL ??= "redis://127.0.0.1:56379/5";
 process.env.SULUBOT_REDIS_PREFIX ??= "sbtest";
 process.env.SULUCLIP_INTERNAL_URL ??= "http://127.0.0.1:18787";
+process.env.SULUBOT_PRACTICE_GOOGLE = "http://127.0.0.1:18801";                 // a pretend Google: nothing here ever talks to the real one
 // These tests empty the database and the Redis they are given, so they only accept ones that are plainly for testing.
 const dbName = new URL(process.env.SULUBOT_DATABASE_URL).pathname.slice(1);
 if (!dbName.endsWith("_test") || process.env.SULUBOT_REDIS_PREFIX !== "sbtest") throw new Error(`Refusing to run: the tests would empty the database "${dbName}". Use one whose name ends in _test.`);

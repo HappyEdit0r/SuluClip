@@ -1,4 +1,4 @@
-import type { ChatMessage, EventKind } from "./types.js";
+import type { ChatMessage, EventKind } from "../core/types.js";
 
 /** Chat as a hint that something happened. It only ever says "look here": SuluClip's own AI, or a person, decides
  *  whether there is a clip. Kept in memory, a few minutes per stream; no message text is stored. */
@@ -14,17 +14,17 @@ export class Highlights {
   private first = 0; private last = -1e9;
   constructor(private gap = 45) {}
 
-  chat(m: Pick<ChatMessage, "uid" | "text" | "platform">, now = Date.now()) {
+  chat(m: Pick<ChatMessage, "uid" | "text">, now = Date.now()) {
     const t = Math.floor(now / 1000);
     this.first ||= t;
     let s = this.seen.at(-1);
     if (!s || s.t !== t) this.seen.push(s = { t, n: 0, react: 0, who: new Set() });
-    s.n++; s.who.add(m.platform + m.uid);
+    s.n++; s.who.add(m.uid);
     if (LAUGH.test(m.text) || HYPE.test(m.text)) s.react++;
     while (this.seen.length && this.seen[0]!.t < t - 240) this.seen.shift();
   }
   event(kind: EventKind | "mark", now = Date.now()) {
-    const w = { mark: 100, raid: 20, superchat: 25, cheer: 15, sub: 15, gift: 20, member: 15 }[kind as string];
+    const w = { mark: 100, superchat: 25, supersticker: 15, gift: 20, member: 15, milestone: 10, jewels: 10 }[kind as string];
     if (w) this.marks.push({ t: Math.floor(now / 1000), w, why: kind === "mark" ? "marked by a moderator" : kind });
     this.marks = this.marks.filter(x => x.t > now / 1000 - 60);
   }

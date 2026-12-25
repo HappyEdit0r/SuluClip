@@ -1,31 +1,38 @@
-export const PLATFORMS = ["youtube", "twitch", "discord"] as const;
-export type Platform = (typeof PLATFORMS)[number];
-export const RANK = { everyone: 0, subscriber: 1, vip: 2, moderator: 3, owner: 4 } as const;
+/** SuluBot is for YouTube Live only. The database still has a platform column; this is what goes in it. */
+export const YT = "youtube";
+export const RANK = { everyone: 0, member: 1, regular: 2, moderator: 3, owner: 4 } as const;
 export type ChatRole = keyof typeof RANK;
+export const CHAT_ROLES = ["everyone", "member", "regular", "moderator", "owner"] as const;
 
-/** One chat message, the same shape whichever platform it came from. */
 export interface ChatMessage {
-  ws: string; platform: Platform; id: string; channel: string; uid: string; name: string; text: string; role: ChatRole; at: number;
-  /** written by a bot, or by us */
+  ws: string; id: string; uid: string; name: string; text: string; role: ChatRole; at: number;
+  /** written by SULUBOT itself */
   bot?: boolean;
 }
-export type EventKind = "follow" | "sub" | "gift" | "cheer" | "superchat" | "member" | "raid" | "online" | "offline";
-export interface PlatformEvent { ws: string; platform: Platform; kind: EventKind; name: string; amount: number; text: string; dedupe: string; at: number; title?: string; url?: string; history?: boolean }
+export const EVENTS = ["superchat", "supersticker", "member", "milestone", "gift", "jewels", "online", "offline"] as const;
+export type EventKind = (typeof EVENTS)[number];
+export interface StreamEvent { ws: string; kind: EventKind; name: string; amount: number; text: string; dedupe: string; at: number; title?: string; url?: string; history?: boolean }
+/** The livestream the bot is in right now. */
+export interface Live { video: string; title: string; start: number; viewers: number | null }
 
-export interface Card { title: string; text?: string; url?: string; image?: string; color?: number; fields?: { name: string; value: string }[] }
-/** What a connected platform can do. */
+export interface Song { video: string; title: string; seconds: number }
+/** What the bot can do in the chat it is in. `low`: nice to have, left out when YouTube's allowance runs low. */
 export interface Port {
-  send(text: string, to?: { channel?: string; card?: Card }): Promise<void>;
-  remove(m: Pick<ChatMessage, "id" | "channel">): Promise<void>;
-  timeout(uid: string, seconds: number, reason: string): Promise<void>;
-  ban(uid: string, reason: string): Promise<void>;
+  send(text: string, o?: { low?: boolean }): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** Both give back YouTube's id of the ban, which undoes it. */
+  timeout(uid: string, seconds: number): Promise<string>;
+  ban(uid: string): Promise<string>;
+  unban(ref: string): Promise<void>;
+  /** a video for the song list, or why not */
+  song(q: string, search: boolean, maxSec: number): Promise<Song | string>;
 }
 export type OutJob =
-  | { do: "send"; ws: string; platforms: Platform[]; text: string; channel?: string; card?: Card }
-  | { do: "remove"; ws: string; platform: Platform; id: string; channel: string }
-  | { do: "timeout" | "ban"; ws: string; platform: Platform; uid: string; seconds: number; reason: string }
-  | { do: "menu"; ws: string; id: string } | { do: "ticketPanel"; ws: string; channel: string };
+  | { do: "send"; ws: string; text: string; low?: boolean }
+  | { do: "remove"; ws: string; id: string }
+  | { do: "timeout" | "ban"; ws: string; uid: string; seconds: number; log?: string }
+  | { do: "unban"; ws: string; ref: string };
 export type WorkJob =
   | { do: "clip"; ws: string; id: string } | { do: "announce"; ws: string; id: string }
-  | { do: "ai"; ws: string; platform: Platform; channel: string; name: string; text: string }
+  | { do: "ai"; ws: string; name: string; text: string; to?: string }
   | { do: "tick" } | { do: "clean" };

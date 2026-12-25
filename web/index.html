@@ -2912,7 +2912,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 <div class="pop menu" id="acctpop" role="menu" hidden></div>
 
 <script src="/assets/gradient-ascii.js"></script>
-<link rel="stylesheet" href="/assets/sulubot.css?v=1"><script src="/assets/sulubot.js?v=1"></script>
+<link rel="stylesheet" href="/assets/sulubot.css?v=3"><script src="/assets/sulubot.js?v=3"></script>
 <script>
 /* ============================================================ helpers */
 const $ = (s, r = document) => r.querySelector(s);
@@ -3523,7 +3523,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   if (S.view === "library") sub = "Every video and recording.";
   if (S.view === "settings") sub = (S.status.accounts === false ? "Your AI key, apps and storage." : "Profile, security, apps and AI.");
   if (S.view === "styles") sub = "How your clips look.";
-  if (S.view === "bot") { title = "SuluBot"; sub = SB.title(S.ctab); }
+  if (S.view === "bot") { title = "SULUBOT"; sub = SB.title(S.ctab); }
   let pic = "", subHtml = null, tabs = "";
   if (S.view === "discover") {
     const on = S.dzv === "mine" ? "mine" : "find", n = S.creators.length;
@@ -4336,7 +4336,7 @@ function go(v, tab, fromHistory) {
   else if (v === "discover") { view.innerHTML = discoverPage(); discoverWire(); loadDiscover(); }
   else if (v === "campaigns") { view.innerHTML = campaignsPage(); campaignsWire(); loadCampaigns(); loadMyCamps().then(drawCampView); }
   else if (v === "updates") view.innerHTML = updatesPage();
-  else if (v === "bot") { S.ctab = SB.page(S.ctab); view.innerHTML = `<div id="sbot"></div>`; SB.open(S.ctab); }
+  else if (v === "bot") { S.ctab = SB.page(S.ctab); view.innerHTML = ""; SB.open(S.ctab); }
   else if (v === "studio") { view.innerHTML = `<div id="stu"></div>`; drawStudio(true); }
   else if (v === "schedule") { view.innerHTML = `<div id="sched"></div>`; schMarkSeen(); loadSchedule(); }
   else view.innerHTML = `<div id="stream"></div><div id="cbody"></div>`;   // the live player stays put across tabs: no restart, no rebuffer
@@ -9546,7 +9546,6 @@ document.addEventListener("click", async e => {
     }
     if (a === "tab") return setTab(d.t);
     if (a === "pickfile") return $("#file").click();
-    if (a === "sbtoggle") { if (S.view !== "bot" && b.getAttribute("aria-expanded") === "true") { SB.toggle(); return drawShell(); } if (S.view !== "bot") { SB.toggle(); return go("bot", "overview"); } return; }
     if (a === "regetfile") {            // the file of a video YouTube would not hand over: into the box on Home
 
       if (S.view !== "overview") go("overview");

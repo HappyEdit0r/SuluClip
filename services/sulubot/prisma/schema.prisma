@@ -10,6 +10,7 @@ datasource db {
 }
 
 // `ws` (workspace) is the id of the SuluClip account the row belongs to. Every query filters on it.
+// `platform` is always "youtube", except in Connection: "youtube" is the streaming channel, "bot" the SULUBOT channel.
 
 model Workspace {
   id String @id
@@ -51,9 +52,10 @@ model Command {
   role String @default("everyone")
   cooldown Int @default(5)
   userCooldown Int @default(10)
-  platforms String[] @default([])
   enabled Boolean @default(true)
   uses Int @default(0)
+  random Boolean @default(false)
+  by String @default("")
   @@unique([ws, name])
 }
 
@@ -64,9 +66,9 @@ model Timer {
   messages String[] @default([])
   everyMin Int @default(15)
   minLines Int @default(5)
-  platforms String[] @default([])
   enabled Boolean @default(true)
   at Int @default(0)
+  random Boolean @default(false)
   lastAt DateTime @default(now()) @db.Timestamptz(3)
   linesAt Int @default(0)
   @@index([ws])
@@ -79,8 +81,7 @@ model Viewer {
   name String @default("")
   points Int @default(0)
   messages Int @default(0)
-  xp Int @default(0)
-  level Int @default(0)
+  activeSec Int @default(0)
   warnings Int @default(0)
   lastAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -131,8 +132,12 @@ model ModLog {
   rule String
   action String
   text String
+  msg String @default("")
+  state String @default("")
+  ref String @default("")
   at DateTime @default(now()) @db.Timestamptz(3)
   @@index([ws, at])
+  @@index([ws, state])
 }
 
 model BotLog {
@@ -221,30 +226,6 @@ model Highlight {
   @@index([ws, at])
 }
 
-model Ticket {
-  id String @id @default(uuid())
-  ws String
-  guild String
-  channel String
-  userId String
-  name String
-  status String @default("open")
-  at DateTime @default(now()) @db.Timestamptz(3)
-  closedAt DateTime? @db.Timestamptz(3)
-  @@index([ws, status])
-  @@unique([channel])
-}
-
-model RoleMenu {
-  id String @id @default(uuid())
-  ws String
-  channelId String
-  messageId String @default("")
-  title String
-  roles Json @default("[]")
-  @@index([ws])
-}
-
 model AiUse {
   ws String
   day String
@@ -264,4 +245,62 @@ model DayStat {
   clips Int @default(0)
 
   @@id([ws, day, platform])
+}
+
+model BuiltinUse {
+  ws String
+  name String
+  uses Int @default(0)
+
+  @@id([ws, name])
+}
+
+/// Trusted viewers ("regulars"), and the ones who are blocked from the bot.
+model Regular {
+  ws String
+  uid String
+  name String @default("")
+  blocked Boolean @default(false)
+  by String @default("")
+  at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([ws, uid])
+}
+
+model Quote {
+  id String @id @default(uuid())
+  ws String
+  text String
+  by String @default("")
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws])
+}
+
+model Song {
+  id String @id @default(uuid())
+  ws String
+  video String
+  title String @default("")
+  seconds Int @default(0)
+  uid String @default("")
+  name String @default("")
+  status String @default("waiting")
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, status, at])
+}
+
+model ChatLog {
+  id BigInt @id @default(autoincrement())
+  ws String
+  video String @default("")
+  msg String
+  uid String
+  name String
+  role String
+  text String
+  bot Boolean @default(false)
+  gone String @default("")
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, id])
+  @@index([at])
 }

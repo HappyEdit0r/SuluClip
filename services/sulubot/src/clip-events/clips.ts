@@ -1,21 +1,22 @@
 /** Clip requests from chat, from the ask to the shared link. */
-import { db } from "../db/client.js";
-import { happened } from "./automations.js";
-import { get, once, publish, queueOut, queueWork } from "./bus.js";
-import { log } from "./log.js";
-import { settings } from "./settings.js";
+import { db } from "../database/client.js";
+import { happened } from "../automation/automations.js";
+import { get, once, publish, queueOut, queueWork } from "../core/bus.js";
+import { log } from "../security/log.js";
+import { settings } from "../core/settings.js";
 import { ask, Refused, type ClipRow } from "./suluclip.js";
-import { today } from "./text.js";
-import type { Platform } from "./types.js";
+import { LIMIT, today } from "../core/text.js";
+import { YT } from "../core/types.js";
 
-const tell = (r: { ws: string; platform: string }, text: string) => r.platform ? queueOut({ do: "send", ws: r.ws, platforms: [r.platform as Platform], text }) : null;
+/** `platform` is empty when it was asked for in the dashboard: then chat isn't told. */
+const tell = (r: { ws: string; platform: string }, text: string) => r.platform ? queueOut({ do: "send", ws: r.ws, text }) : null;
 
 export async function makeClip(ws: string, id: string) {
   const r = await db.clipRequest.findFirst({ where: { id, ws, status: "waiting" } }); if (!r) return;
   try {
-    const d = await ask<{ job: string }>("clip", ws, { platform: r.platform, seconds: r.seconds, req: r.id });
+    const d = await ask<{ job: string }>("clip", ws, { platform: YT, seconds: r.seconds, req: r.id });
     await db.clipRequest.update({ where: { id }, data: { status: "making", job: d.job } });
-    await db.dayStat.updateMany({ where: { ws, day: today(), platform: r.platform }, data: { clips: { increment: 1 } } });
+    await db.dayStat.updateMany({ where: { ws, day: today(), platform: YT }, data: { clips: { increment: 1 } } });
     await publish(ws, { type: "clip", id, status: "making", name: r.name, seconds: r.seconds });
     await tell(r, `@${r.name} clipping the last ${r.seconds} seconds ✂️`);
   } catch (e) {
@@ -63,10 +64,9 @@ export async function announce(ws: string, id: string) {
   await db.clipRequest.update({ where: { id }, data: { url } });
   // whoever sets the time sends it: two workers can't announce the same clip twice
   if (!(await db.clipRequest.updateMany({ where: { id, announcedAt: null }, data: { announcedAt: new Date() } })).count) return;
-  const s = (await settings(ws)).announce, who = s.creator || r.name;
-  for (const p of s.platforms) await queueOut(p === "discord"
-    ? { do: "send", ws, platforms: ["discord"], channel: "clips", text: "", card: { title: "NEW CLIP READY", text: r.title, url, image: `${url}/cover.jpg`, color: 0xff8b33, fields: [{ name: "Creator", value: who }, { name: "Duration", value: `${r.length} seconds` }] } }
-    : { do: "send", ws, platforms: [p], text: `New clip: ${r.title} ${url}` }, `said-${id}-${p}`);
+  const s = (await settings(ws)).announce;
+  const head = `New clip${s.creator ? ` by ${s.creator.slice(0, 30)}` : ""}: `, room = LIMIT - head.length - url.length - 1, t = [...r.title];      // the link must survive whole
+  await queueOut({ do: "send", ws, text: `${head}${t.length > room ? t.slice(0, Math.max(0, room - 1)).join("") + "…" : r.title} ${url}` }, `said-${id}`);
   await publish(ws, { type: "clip", id, status: "shared", title: r.title, seconds: r.length, url });
   await log(ws, "info", "clips", `Shared "${r.title}"`);
 }

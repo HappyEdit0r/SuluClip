@@ -2,7 +2,7 @@
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { env } from "./config.js";
-import type { OutJob, WorkJob } from "./types.js";
+import type { Live, OutJob, WorkJob } from "./types.js";
 
 const P = env.prefix;
 export const redis = new Redis(env.redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
@@ -18,8 +18,8 @@ export const workQueue = () => work ??= new Queue(WORK, { connection: connection
 export const queueOut = (j: OutJob, id?: string) => outQueue().add(j.do, j, { ...opts, ...(id ? { jobId: id.replace(/:/g, "_") } : {}) });
 export const queueWork = (j: WorkJob, id?: string) => workQueue().add(j.do, j, { ...opts, ...(id ? { jobId: id.replace(/:/g, "_") } : {}) });
 
-export interface Live { type: string; [k: string]: unknown }
-export const publish = (ws: string, e: Live) => redis.publish(`${P}:live:${ws}`, JSON.stringify(e));
+export interface Said { type: string; [k: string]: unknown }
+export const publish = (ws: string, e: Said) => redis.publish(`${P}:live:${ws}`, JSON.stringify(e));
 /** Something in the settings or connections changed: the bot looks again. */
 export const poke = (ws: string) => redis.publish(`${P}:poke`, ws);
 
@@ -57,6 +57,9 @@ export const lines = async (ws: string) => Number(await redis.get(k("lines", ws)
 export const put = (name: string, value: unknown, seconds: number) => redis.set(k("v", name), JSON.stringify(value), "EX", seconds);
 export const get = async <T>(name: string): Promise<T | null> => { const v = await redis.get(k("v", name)); return v ? JSON.parse(v) as T : null; };
 export const drop = (name: string) => redis.del(k("v", name));
+/** The livestream the bot is in, told by the bot at least once a minute. Gone when the bot is. */
+export type LiveNow = Live & { chat: string; mod: boolean | null };
+export const live = (ws: string) => get<LiveNow>(`live:${ws}`);
 
 export async function closeBus() {
   await Promise.allSettled([out?.close(), work?.close(), sub?.quit(), redis.quit()]);

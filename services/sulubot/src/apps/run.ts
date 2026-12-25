@@ -1,7 +1,7 @@
 import { closeBus, redis } from "../core/bus.js";
 import { env, needSecrets } from "../core/config.js";
-import { redact } from "../core/log.js";
-import { db } from "../db/client.js";
+import { redact } from "../security/log.js";
+import { db } from "../database/client.js";
 
 /** Starts a part of SuluBot, says "still here" every 15 seconds, and stops it tidily. */
 export async function run(name: string, start: () => Promise<() => unknown>) {

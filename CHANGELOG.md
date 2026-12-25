@@ -8,9 +8,10 @@
 
 ## Next version
 
-- SuluBot: one chatbot for YouTube, Twitch and Discord, inside SuluClip. Commands, moderation, timers, giveaways, points, tickets, reaction roles, automations and OBS overlays, in a section of its own in the menu.
+- SULUBOT: a chatbot for YouTube Live, inside SuluClip. It writes in your chat with a YouTube channel of its own, joins every livestream by itself, and works like Nightbot: default commands, your own commands (also from chat, with !addcom), timers, spam protection, regulars, giveaways, points, song requests, alerts and OBS overlays.
+- SULUBOT is for YouTube only. The Discord and Twitch parts of its first version are gone. What was saved for them stays until you delete it in Bot Settings. SuluClip itself still clips Twitch and Kick streams as before.
 - Clips from chat: a moderator types !clip30 and SuluClip cuts it from the recording. Nothing is shared until you approve it, and a shared link can be taken back.
-- SuluAI answers !ai in chat, in Punjabi, Hindi, Urdu or English, with a daily limit of its own.
+- SuluAI answers !ai in chat and translates with !translate, in Punjabi, Hindi, Urdu or English, with a daily limit of its own.
 - SuluBot is off until you set it up. Without it, SuluClip works exactly as before.
 
 ## 1.3.95

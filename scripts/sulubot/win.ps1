@@ -1,5 +1,5 @@
 # The SuluBot .bat files all come here. Runs SuluBot in Docker Desktop, next to SuluClip on this computer.
-param([Parameter(Mandatory)][ValidateSet('setup','start','stop','startall','test','build','package','bridge')][string]$Do)
+param([Parameter(Mandatory)][ValidateSet('setup','start','stop','startall','test','testbot','build','package','bridge')][string]$Do)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $Root
@@ -35,20 +35,31 @@ switch ($Do) {
     }
     Write-Host '  Building SuluBot. The first time takes a few minutes.'
     docker @Compose build; if ($LASTEXITCODE) { Stop-Here 'It could not be built. The reason is above.' }
-    Write-Host "`n  Ready. Now START-SULUBOT.bat, then close SuluClip and open it again." -ForegroundColor Green
+    Write-Host "`n  Ready. Now START-SULUBOT.bat, then close SuluClip and open it again. YouTube is connected inside SuluClip: SULUBOT, YouTube Connections." -ForegroundColor Green
   }
   'start' {
     Need-Setup; Need-Docker
     docker @Compose up -d; if ($LASTEXITCODE) { Stop-Here 'SuluBot did not start. The reason is above.' }
-    for ($i = 0; $i -lt 40; $i++) { $a = Answers; if ($a -and $a.ok -and $a.bot -and $a.jobs) { Write-Host "`n  SuluBot is running. Open SuluClip and look for SuluBot in the menu." -ForegroundColor Green; exit 0 }; Start-Sleep 2 }
+    for ($i = 0; $i -lt 40; $i++) { $a = Answers; if ($a -and $a.ok -and $a.bot -and $a.jobs) { Write-Host "`n  SuluBot is running. Open SuluClip, look for SULUBOT in the menu, and open YouTube Connections. It leads you through the rest." -ForegroundColor Green; exit 0 }; Start-Sleep 2 }
     docker @Compose logs --tail 25; Stop-Here 'SuluBot is slow to start. Its last messages are above.'
   }
   'stop' { Need-Docker; docker @Compose stop; Write-Host '  SuluBot is stopped. Its data stays.' }
   'startall' { & $PSCommandPath -Do start; if ($LASTEXITCODE) { exit 1 }; if (-not (Test-Path SuluClip.bat)) { Stop-Here 'SuluClip.bat is not here.' }; Start-Process cmd -ArgumentList '/c','SuluClip.bat' -WorkingDirectory $Root }
   'test' {
     $py = Find-Python; $rest = @($py | Select-Object -Skip 1); & $py[0] @rest tests\test_sulubot.py; $bad = $LASTEXITCODE
-    if (Has pnpm) { Push-Location services\sulubot; pnpm install --frozen-lockfile; if (-not $LASTEXITCODE) { pnpm generate; pnpm check }; $bad += $LASTEXITCODE; pnpm vitest run test/plain.test.ts test/platforms.test.ts; $bad += $LASTEXITCODE; Pop-Location; Write-Host '  (The database tests run on GitHub: they need PostgreSQL and Redis.)' } else { Write-Host '  SuluBot''s own tests need Node.js and pnpm: skipped.' }
+    if (Has pnpm) { Push-Location services\sulubot; pnpm install --frozen-lockfile; if (-not $LASTEXITCODE) { pnpm generate; pnpm check }; $bad += $LASTEXITCODE; pnpm vitest run test/plain.test.ts; $bad += $LASTEXITCODE; Pop-Location; Write-Host '  (The database tests run on GitHub: they need PostgreSQL and Redis.)' } else { Write-Host '  SuluBot''s own tests need Node.js and pnpm: skipped.' }
     if ($bad) { Stop-Here 'Something failed. See above.' }; Write-Host '  All good.' -ForegroundColor Green
+  }
+  'testbot' {
+    # is the bot that is installed here in order? Reads only: nothing is sent to YouTube or to any chat
+    Need-Setup; Need-Docker; $h = Read-Env; $bad = 0
+    function Line($ok, $what, $fix) { if ($ok) { Write-Host "  ok       $what" -ForegroundColor Green } else { Write-Host "  NOT OK   $what. $fix" -ForegroundColor Yellow; $script:bad = 1 } }
+    Line ($h['SULUBOT_SECRET'].Length -ge 32 -and $h['SULUBOT_KEY'].Length -ge 32 -and $h['SULUBOT_SECRET'] -ne $h['SULUBOT_KEY']) 'SuluBot has its own keys' 'Run SETUP-SULUBOT.bat again.'
+    $a = Answers; Line ($a -and $a.ok) 'It answers, and reaches its database' 'Run START-SULUBOT.bat.'; Line ($a -and $a.bot) 'The chat part runs' 'Run STOP-SULUBOT.bat, then START-SULUBOT.bat.'; Line ($a -and $a.jobs) 'Timers, clips and AI run' 'Run STOP-SULUBOT.bat, then START-SULUBOT.bat.'
+    $s = try { Invoke-WebRequest 'http://127.0.0.1:8788/v1/me' -UseBasicParsing -TimeoutSec 4 | Out-Null; 200 } catch { [int]$_.Exception.Response.StatusCode }; if ($s) { Line ($s -eq 401) 'It answers nobody without SuluClip''s signature' 'Run STOP-SULUBOT.bat: this must not happen.' }
+    $c = try { Invoke-WebRequest 'http://127.0.0.1:8787/healthz' -UseBasicParsing -TimeoutSec 4 | Out-Null; $true } catch { $false }; Line $c 'SuluClip runs' 'Open SuluClip.bat.'
+    Write-Host '  To test YouTube itself: SuluClip, SULUBOT, YouTube Connections, Test the connection.'
+    if ($bad) { Stop-Here 'See above.' }
   }
   'build' { Need-Setup; Need-Docker; docker @Compose build; if ($LASTEXITCODE) { Stop-Here 'It could not be built.' }; Write-Host '  Built.' -ForegroundColor Green }
   'package' {

@@ -1,71 +1,68 @@
-# SuluBot in SuluClip: where it stands
+# SULUBOT in SuluClip: where it stands
 
-SuluBot V1.0, 25 December 2026. Branch `feature/sulubot-integration`, made from `a034a87`. Not pushed, not merged, not on the server.
+SULUBOT V1.0 MAX ULTIMATE, YouTube Live only, 25 December 2026. Branch `feature/sulubot-integration`.
+
+**The server still runs the first version** (YouTube, Twitch and Discord), installed on 25 December. This version is not on GitHub and not on the server until the owner says so.
 
 What the words mean:
-- **Tested**: automatic tests or a real run on a practice copy.
-- **Live-verified**: used with a real platform account or on the real server. **Nothing is live-verified yet.**
+- **Tested**: automatic tests, or a real run on a practice copy against a pretend Google.
+- **Live-verified**: used with a real YouTube channel. **Nothing of the bot is live-verified yet.**
 - **Blocked**: built, but needs something from the owner before it can be checked.
-- **Not built**: doesn't exist. The app doesn't pretend it does.
+
+## Removed
+
+Discord and Twitch are out of SULUBOT: their code, pages, menu items, addresses, sign-ins, commands, tests, tickets, role menus, levels, live notices and the discord.js package. There never were separate containers for them. SuluClip's own clipping of Twitch and Kick streams is unchanged.
+
+**Nothing that was saved is deleted.** The update switches off what was made for Discord or Twitch alone, and leaves the rows and tables. Bot Settings offers the owner to delete the saved sign-ins, tickets and role menus. A copy of the old code is in the git tag `backup/sulubot-multiplatform` and in the backup file outside the repository.
 
 ## Built and tested
 
 | Part | How it was tested |
 | --- | --- |
-| The service (API, bot, jobs), database and migrations | 46 automatic tests with a real PostgreSQL and Redis; started from an empty database |
-| Signed link between SuluClip and SuluBot | Changed, repeated, old and unsigned requests are refused |
-| Each account sees only its own things; roles for helpers | Automatic tests on both sides |
-| Commands, moderation, timers, giveaways, points, levels, automations | Automatic tests |
-| Clip from chat, start to finish | Practice stream: a moderator typed `!clip30`, SuluClip cut a real 1080x1920 clip in 54 seconds, it waited for approval, the link opened without signing in and stopped working when declined. Speech and AI answers were stand-ins |
-| AI replies (`!ai`), highlight detection | Tested with a stand-in AI, including people trying to trick it. How good the Punjabi is depends on your AI and hasn't been judged |
-| All 23 dashboard pages, computer and phone size | Opened and used in a real browser |
-| OBS overlays: chat, alerts, leaderboard, countdown | Opened in a browser, not inside OBS |
-| OBS bridge | Against a pretend OBS: saves a replay, refuses to start a stream without permission, stops when its key is switched off |
-| Server scripts (set up, back up, restore, update, remove) | Against a pretend Docker; the backup and restore used a real PostgreSQL |
-| SuluClip's own tests | 103 of 104 pass. `test_limits` can't run where this was built because the speech model is missing; it fails the same way without SuluBot |
+| Two channels: yours reads the chat, SULUBOT's own writes in it. Google sign-in by code, keys locked, renewed by themselves | Automatic tests, and the whole wizard in a real browser, against a pretend Google |
+| Finds the livestream, joins, leaves, comes back after errors, stops when Google ended the sign-in | Automatic tests. In the rehearsal it joined 71 seconds after going live |
+| Moderator check, "Make it a moderator", connection test | Automatic tests and the rehearsal |
+| All the default commands that were asked for and some more, own commands, `!addcom` `!editcom` `!delcom`, random answers, cooldowns, roles, export and import | Automatic tests |
+| Timers: only while live, only when chat moves, never two in one minute | Automatic tests |
+| Spam protection: 10 rules, rehearsal, review list, undo, regulars, blocked people, one-time link permission | Automatic tests |
+| Super Chat, Super Sticker, member, milestone and gift events; welcome messages; automations | Automatic tests |
+| Giveaways, points, time in chat, song requests | Automatic tests. YouTube's player inside the overlay couldn't be loaded where this was built |
+| SuluAI `!ai` and `!translate` | With a stand-in AI, including people trying to trick it. How good the Punjabi is hasn't been judged |
+| `!clip`, `!clip30/60/90`, `!highlight`, `!mark`, `!lastclip`, `!clipstatus` | Automatic tests on both sides. The cutting itself is SuluClip's and wasn't changed |
+| Full-screen dashboard with 21 pages, on a computer and a phone | Opened and used in a real browser. Not on a real iPhone or Android phone |
+| 13 kinds of OBS overlay | Opened in a browser, not inside OBS |
+| Updating a database of the first version | Tried: commands, points and sign-ins stay |
+| Server setup when SULUBOT is there already: backs up first, goes back when the new one fails | Against a pretend Docker, both ways |
+| `TEST-SULUBOT.bat` and the other .bat files | With PowerShell on Linux and a pretend Docker, not on Windows |
+
+66 automatic tests pass for the bot, and `tests/test_sulubot.py` passes for SuluClip's side. SuluClip's own tests: 104 of 105 pass. The other one, `test_limits`, needs the speech model, which is missing where this was built; it failed the same way before SULUBOT.
 
 ## Blocked: needs the owner
 
 | Part | What is needed |
 | --- | --- |
-| Discord: chat, tickets, reaction roles, announcements | A bot token |
-| Twitch: chat, moderation, follow, sub, cheer and raid alerts | A Client ID, then a sign-in |
-| YouTube: chat, moderation, member and Super Chat alerts | A Google client, then a sign-in |
-| Running on the server | Approval, then `SETUP-SULUBOT-VPS.sh` |
-| GitHub checks (`.github/workflows/sulubot.yml`) | Approval to push. They have never run |
+| The bot in a real YouTube chat | The Google client (type TVs and Limited Input devices), and signing in both channels |
+| The SULUBOT channel | A second YouTube channel. If it has its own Google account, add that account as a test user too |
+| Deleting spam in real chat | SULUBOT as a moderator |
+| GitHub and the server | Approval |
+| GitHub's own checks (`.github/workflows/sulubot.yml`) | They run on a pull request; there is none yet |
 
-All three connections have automatic tests against pretend versions of Discord, Twitch and YouTube. For Discord that covers chat, moderation, tickets and reaction roles. The real ones can still differ, so expect small fixes when the real ones are connected.
-
-## Built, but not run
-
-- **The Docker image.** There is no Docker where this was built. Its steps were done by hand in a clean folder, and the result started.
-- **The Windows .bat files.** Checked with PowerShell on Linux against a pretend Docker, never on Windows.
-- **The updated Windows installer.** SuluClip's installer packs everything in the repository, so the next release includes SuluBot's files. No new installer was made.
-
-## Not built
-
-- A separate Windows app (Tauri), tray icon and desktop notifications. SuluClip's own window shows the SuluBot section.
-- Alerts for new YouTube subscribers, and for donation services.
-- Kick chat.
-- Browser tests kept in the repository. The page checks were done by hand with scripts.
-
-## Different from the brief, on purpose
-
-- **Server-sent events, not WebSocket**, for live updates. SuluClip's sign-in check doesn't cover WebSockets, so using them would have left a gap.
-- **One package**, not many small ones. It still runs as three separate programs.
-- **Clips from chat need a running recording**, as the brief asks: SuluBot never claims it can clip a stream nobody recorded.
+The real YouTube can differ from the pretend one, so expect small fixes at the first real stream. The part to watch is YouTube's newer way of sending chat as it happens; if it doesn't answer as its documentation says, SULUBOT changes to the older way by itself.
 
 ## Known limits
 
-- YouTube's daily allowance can run out on a long stream. SuluBot slows down as it gets low.
-- While a Google project is in testing, YouTube has to be connected again every 7 days.
-- About 700 MB of memory for the three programs, plus the database and Redis.
-- The page showed 1 of 4 new chat lines once, just after a cold start. It didn't happen again in 4 cold starts and more than 50 other tries, so the cause isn't certain. The drawing was changed to not depend on the browser's frame timing.
-- The separate "38-section SULUBOT specification" was never received. This follows the 21-section brief.
-- The copy of SuluClip on the laptop wasn't looked at; the work is based on GitHub.
+- **YouTube's daily allowance** is 10,000 units. A chat message costs 20, a time out or ban 200. SULUBOT spreads its reading over the hours you stream and stops before the end.
+- **7 days.** While the Google project is in testing, both channels have to sign in again every week.
+- YouTube tells bots nothing about new subscribers, who is only watching, or which game is played. So there is no subscriber alert, `!watchtime` counts time spent chatting, and `!game` says what you wrote.
+- A chat message can have 200 letters.
+- Scams and harassment are guessed from the words. A guess can delete or time out if you choose that, but never ban.
+- Clips from chat need a running SuluClip recording, or OBS with the bridge.
+- With SuluClip on your own computer, OBS can keep about six overlays open at once.
+- Live updates use server-sent events, not WebSocket: SuluClip's sign-in check doesn't cover WebSockets.
+- The Docker image wasn't built here, because there is no Docker. The first version's image, with the same steps, runs on the server.
+- No new Windows installer was made.
 
 ## Going back
 
-- **Before merging:** nothing to do. The `main` branch is unchanged.
-- **On the server:** `bash scripts/sulubot/remove.sh`. SuluBot's data stays, and the old `.env` is kept as `.env.before-sulubot-...`.
-- **In the code:** SuluClip's own files changed by about 50 lines. Without `SULUBOT_URL` in `.env`, SuluBot is off.
+- **On the server:** the setup goes back by itself when the new one doesn't start. To switch SULUBOT off: `bash scripts/sulubot/remove.sh`. Its data stays.
+- **In the code:** the tag `backup/sulubot-multiplatform`. `main` is unchanged.

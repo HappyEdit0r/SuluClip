@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
-import { env } from "./config.js";
+import { env } from "../core/config.js";
 
 const aes = () => Buffer.from(hkdfSync("sha256", env.key, "sulubot", "platform credentials v1", 32));
 
-/** Lock a platform's keys for the database. `where` (workspace and platform) is part of the lock, so a locked value
+/** Lock a channel's keys for the database. `where` (workspace and which channel) is part of the lock, so a locked value
  *  copied into someone else's row can't be opened there. */
 export function seal(value: unknown, where: string): string {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", aes(), iv);

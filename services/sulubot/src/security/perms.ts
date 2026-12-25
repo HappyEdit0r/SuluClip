@@ -5,7 +5,7 @@ export type Perm = (typeof PERMS)[number];
 export const ROLES = ["owner", "administrator", "moderator", "editor", "member"] as const;
 export type Role = (typeof ROLES)[number];
 const HAS: Record<Role, readonly Perm[]> = {
-  owner: PERMS, administrator: ["bot", "chat", "clip", "publish", "ai", "obs", "auto"],      // the platform keys stay with the owner
+  owner: PERMS, administrator: ["bot", "chat", "clip", "publish", "ai", "obs", "auto"],      // the YouTube sign-ins stay with the owner
   moderator: ["chat", "clip"], editor: ["clip", "publish"], member: [],
 };
 export function permsOf(role: Role, grants: Partial<Record<Perm, boolean>> = {}): Set<Perm> {

@@ -1,19 +1,19 @@
 import { randomInt } from "node:crypto";
-import { db } from "../db/client.js";
-import { publish } from "./bus.js";
-import { change } from "./points.js";
-import type { ChatMessage } from "./types.js";
+import { publish } from "../core/bus.js";
+import { YT, type ChatMessage } from "../core/types.js";
+import { db } from "../database/client.js";
+import { change } from "../loyalty/points.js";
 
 export interface Winner { name: string; platform: string; uid: string }
-/** One entry per person and platform. A cost in points is only taken when the entry is new. */
-export async function enter(m: ChatMessage): Promise<"in" | "again" | "poor" | null> {
+export const running = async (ws: string, word?: string) => db.giveaway.findFirst({ where: { ws, status: "open", ...(word ? { keyword: word } : {}), OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, orderBy: { createdAt: "desc" } });
+/** One entry per person. A cost in points is only taken when the entry is new. `any`: !join, whatever the word is. */
+export async function enter(m: ChatMessage, any = false): Promise<"in" | "again" | "poor" | null> {
   const word = m.text.trim().toLowerCase();
-  if (!word || word.length > 60) return null;
-  const g = await db.giveaway.findFirst({ where: { ws: m.ws, status: "open", keyword: word }, orderBy: { createdAt: "desc" } });
-  if (!g || (g.endsAt && g.endsAt.getTime() < Date.now())) return null;
-  const key = { giveawayId: g.id, platform: m.platform, uid: m.uid };
+  if (!any && (!word || word.length > 60)) return null;
+  const g = await running(m.ws, any ? undefined : word); if (!g) return null;
+  const key = { giveawayId: g.id, platform: YT, uid: m.uid };
   try { await db.entry.create({ data: { ...key, name: m.name } }); } catch { return "again"; }
-  if (g.cost > 0 && !await change(m.ws, m.platform, m.uid, m.name, -g.cost, `giveaway: ${g.title}`)) {
+  if (g.cost > 0 && !await change(m.ws, m.uid, m.name, -g.cost, `giveaway: ${g.title}`)) {
     await db.entry.delete({ where: { giveawayId_platform_uid: key } });
     return "poor";
   }
@@ -28,6 +28,6 @@ export async function draw(ws: string, id: string): Promise<Winner | null> {
   const e = left.length ? left[randomInt(left.length)]! : null;
   const w = e ? { name: e.name, platform: e.platform, uid: e.uid } : null;
   await db.giveaway.update({ where: { id }, data: { status: "done", ...(w ? { winners: [...had, w] as object[] } : {}) } });
-  if (w) await publish(ws, { type: "winner", id, title: g.title, name: w.name, platform: w.platform, at: Date.now() });
+  if (w) await publish(ws, { type: "winner", id, title: g.title, name: w.name, at: Date.now() });
   return w;
 }

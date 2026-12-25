@@ -1,34 +1,27 @@
-/** Keeps one live connection per connected platform, and picks up changes made in the dashboard. */
+/** Keeps the bot in the live chat of every channel it was asked to join, and picks up changes made in the dashboard. */
 import { Worker } from "bullmq";
-import { db } from "../db/client.js";
-import { Discord, type DiscordMeta } from "../platforms/discord.js";
-import { Keyring, type App, type Tokens } from "../platforms/oauth.js";
-import { Twitch } from "../platforms/twitch.js";
-import { YouTube } from "../platforms/youtube.js";
-import type { Hooks, Link } from "../platforms/base.js";
-import { connection, listen, OUT, publish, redis } from "./bus.js";
-import { env } from "./config.js";
-import { seal, unseal } from "./crypto.js";
+import { db } from "../database/client.js";
+import { log, redact } from "../security/log.js";
+import { BOT, google, ME, type Row } from "../youtube/client.js";
+import { YouTube } from "../youtube/link.js";
+import type { Hooks } from "../youtube/base.js";
+import { connection, drop, get, listen, OUT, publish, put } from "./bus.js";
 import { Engine } from "./engine.js";
-import { log, redact } from "./log.js";
-import { forgetSettings } from "./settings.js";
+import { forgetSettings, settings } from "./settings.js";
 import { clean } from "./text.js";
-import type { OutJob, Platform } from "./types.js";
+import type { OutJob, Port } from "./types.js";
 
-export const pacificDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });     // YouTube's allowance starts again then
-export const youtubeKey = (clientId: string) => `${env.prefix}:ytunits:${clientId}:${pacificDay()}`;
-
+export type Link = Port & Pick<YouTube, "start" | "stop" | "live" | "isMod">;
 export class Hub {
-  readonly links = new Map<string, { link: Link; stamp: string }>();
-  readonly engine = new Engine((ws, p) => this.links.get(`${ws}:${p}`)?.link);
+  readonly links = new Map<string, { link: Link; stamp: string; channel: string }>();
+  readonly engine = new Engine(ws => { const l = this.links.get(ws); return { live: l?.link.live ?? null, port: l?.link, channel: l?.channel ?? "" }; });
   private worker: Worker | null = null; private stops: (() => void)[] = []; private timers: NodeJS.Timeout[] = [];
 
   async start() {
     await this.sync();
     this.stops.push(await listen("poke", ws => { forgetSettings(ws); void this.sync(ws).catch(e => log(ws, "error", "bot", e)); }));
     this.timers.push(setInterval(() => void this.sync().catch(() => {}), 60000), setInterval(() => void this.engine.watch().catch(() => {}), 3000));
-    this.worker = new Worker(OUT, async j => this.out(j.data as OutJob), { connection: connection(), concurrency: 5 });
-    this.worker.on("failed", (j, e) => { if (j && j.attemptsMade >= (j.opts.attempts ?? 1)) void log((j.data as OutJob).ws, "warn", "bot", `Couldn't send: ${e.message}`); });
+    this.worker = new Worker(OUT, async j => this.out(j.data as OutJob, j.timestamp), { connection: connection(), concurrency: 5 });
     this.worker.on("error", () => {});
   }
   async stop() {
@@ -36,50 +29,40 @@ export class Hub {
     await this.worker?.close();
     await Promise.allSettled([...this.links.values()].map(l => l.link.stop())); this.links.clear();
   }
-  /** Start what is new, stop what is gone, restart what changed. */
+  /** Join where it should be, leave where it shouldn't, start again where a sign-in changed. */
   async sync(ws?: string) {
-    const rows = await db.connection.findMany({ where: { enabled: true, ...(ws ? { ws } : {}) } }), want = new Set<string>();
+    const rows = await db.connection.findMany({ where: { platform: { in: [ME, BOT] }, ...(ws ? { ws } : {}) } }), want = new Set<string>();
     for (const r of rows) {
-      const key = `${r.ws}:${r.platform}`, stamp = `${r.id}|${JSON.stringify(r.meta)}`; want.add(key);
-      if (this.links.get(key)?.stamp === stamp) continue;
-      await this.links.get(key)?.link.stop().catch(() => {});
-      try { const link = this.make(r); this.links.set(key, { link, stamp }); void link.start(); }
-      catch (e) { await this.say(r.id, r.ws, r.platform, "error", redact(e)); }
+      if (r.platform !== ME || !r.enabled) continue;
+      const bot = rows.find(x => x.ws === r.ws && x.platform === BOT) ?? null, stamp = `${r.id}|${bot?.id ?? ""}`; want.add(r.ws);
+      if (this.links.get(r.ws)?.stamp === stamp) { if (ws) { const mod = await get<boolean>(`mod:${ws}`); if (mod !== null) { await drop(`mod:${ws}`); this.links.get(ws)!.link.isMod(mod); } } continue; }
+      await this.links.get(r.ws)?.link.stop();
+      try { const link = this.make(r, bot); this.links.set(r.ws, { link, stamp, channel: (r.meta as { id?: string }).id ?? "" }); link.start(); }
+      catch (e) { this.links.delete(r.ws); await this.say(r.id, r.ws, "error", redact(e)); }
     }
-    for (const [key, l] of this.links) if ((!ws || key.startsWith(ws + ":")) && !want.has(key)) { this.links.delete(key); await l.link.stop().catch(() => {}); }
+    for (const [key, l] of this.links) if ((!ws || key === ws) && !want.has(key)) { this.links.delete(key); await l.link.stop(); }
   }
-  private async say(id: string, ws: string, platform: string, status: string, note = "") {
+  private async say(id: string, ws: string, status: string, note = "") {
     await db.connection.updateMany({ where: { id }, data: { status, error: note.slice(0, 300) } });
-    await publish(ws, { type: "status", platform, status, note });
+    await publish(ws, { type: "status", status, note });
   }
-  private make(r: { id: string; ws: string; platform: string; secret: string; meta: unknown }): Link {
-    const where = `${r.ws}:${r.platform}`, s = unseal<App & Tokens & { token?: string }>(r.secret, where), meta = r.meta as Record<string, string>;
+  private make(r: Row, bot: Row | null): Link {
     let last = "";
     const h: Hooks = {
       message: m => void this.engine.message(m).catch(e => log(r.ws, "error", "chat", e)),
       event: e => void this.engine.event(e).catch(x => log(r.ws, "error", "events", x)),
-      status: (st, note = "") => { if (last === st + note) return; last = st + note; void this.say(r.id, r.ws, r.platform, st, redact(note)); if (st === "error") void log(r.ws, "warn", r.platform, note); },
-      keep: async sec => { await db.connection.updateMany({ where: { id: r.id }, data: { secret: seal(sec, where) } }); },
+      status: (st, note = "") => { if (last === st + note) return; last = st + note; void this.say(r.id, r.ws, st, redact(note)); if (st === "error") void log(r.ws, "warn", "youtube", note); },
+      live: l => void (l ? put(`live:${r.ws}`, l, 90) : drop(`live:${r.ws}`)).catch(() => {}),
     };
-    if (r.platform === "discord") return new Discord(r.ws, s.token!, meta as unknown as DiscordMeta, h);
-    const keys = new Keyring(r.platform as "twitch" | "youtube", { clientId: s.clientId, clientSecret: s.clientSecret }, { access: s.access, refresh: s.refresh, until: s.until }, h.keep);
-    if (r.platform === "twitch") return new Twitch(r.ws, keys, { id: meta.id!, login: meta.login! }, h);
-    return new YouTube(r.ws, keys, { id: meta.id!, name: meta.name! }, h, { max: env.youtubeUnits, used: async () => Number(await redis.get(youtubeKey(s.clientId)) ?? 0),
-      spend: async n => { const k = youtubeKey(s.clientId); await redis.incrby(k, n); await redis.expire(k, 172800); } });
+    return new YouTube(r.ws, google(r), bot ? google(bot) : null, h, async () => { const b = (await settings(r.ws)).bot; return { as: b.speakAs, hours: b.hours }; });
   }
-  async out(j: OutJob) {
-    const on = (p: Platform) => this.links.get(`${j.ws}:${p}`)?.link;
-    if (j.do === "send") {
-      const bad: string[] = [];
-      for (const p of j.platforms) { const l = on(p); if (l) await l.send(clean(j.text, p), { channel: p === "discord" ? j.channel : undefined, card: j.card }).catch(e => bad.push(`${p}: ${e.message}`)); }
-      if (bad.length) await log(j.ws, "warn", "bot", `Not sent. ${bad.join(" ")}`);          // not tried again: another platform may have it already
-      return;
-    }
-    if (j.do === "remove") return on(j.platform)?.remove({ id: j.id, channel: j.channel });
-    if (j.do === "timeout") return on(j.platform)?.timeout(j.uid, j.seconds, j.reason);
-    if (j.do === "ban") return on(j.platform)?.ban(j.uid, j.reason);
-    const d = on("discord") as Discord | undefined; if (!d) return;
-    if (j.do === "menu") await d.menu(j.id).catch(e => log(j.ws, "warn", "discord", e));
-    if (j.do === "ticketPanel") await d.ticketPanel(j.channel).catch(e => log(j.ws, "warn", "discord", e));
+  async out(j: OutJob, asked = Date.now()) {
+    const l = this.links.get(j.ws)?.link, no = (what: string) => (e: Error) => log(j.ws, "warn", "bot", `${what}: ${e.message}`);
+    if (!l) return j.do === "send" && j.low ? undefined : log(j.ws, "warn", "bot", "The bot hasn't joined your channel, so nothing was sent.");
+    if (j.do === "send") { if (Date.now() - asked > 120000) return; return void await l.send(clean(j.text), { low: j.low }).catch(no("Not sent")); }           // not tried again: chat has moved on, and it may have arrived
+    if (j.do === "remove") return void await l.remove(j.id).catch(no("Not deleted"));
+    if (j.do === "unban") return void await l.unban(j.ref).catch(no("Not undone"));
+    const ref = await (j.do === "ban" ? l.ban(j.uid) : l.timeout(j.uid, j.seconds)).catch(async e => { await no(j.do === "ban" ? "Not banned" : "Not timed out")(e); return null; });
+    if (j.log) await db.modLog.updateMany({ where: { id: BigInt(j.log), ws: j.ws }, data: ref === null ? { action: `${j.do} failed` } : { ref } });
   }
 }

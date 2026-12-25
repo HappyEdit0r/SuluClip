@@ -20,6 +20,8 @@ export const env = {
   aiAtOnce: num("SULUBOT_AI_AT_ONCE", 1),
   youtubeUnits: num("SULUBOT_YOUTUBE_UNITS", 9000),
   prefix: get("SULUBOT_REDIS_PREFIX", "sb"),
+  /** a pretend Google on this same computer, for tests only: anything else is ignored, so keys can't be sent elsewhere */
+  practice: (/^http:\/\/127\.0\.0\.1:\d+$/.exec(get("SULUBOT_PRACTICE_GOOGLE")) ?? [""])[0],
 };
 
 export function needSecrets() {

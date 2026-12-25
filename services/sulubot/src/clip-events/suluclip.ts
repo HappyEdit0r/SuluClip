@@ -1,6 +1,6 @@
 /** Asking SuluClip for something. Every request is signed; SuluClip answers nothing else. */
-import { env } from "./config.js";
-import { sign } from "./crypto.js";
+import { env } from "../core/config.js";
+import { sign } from "../security/crypto.js";
 
 export class Refused extends Error { constructor(public status: number, message: string) { super(message); } }
 

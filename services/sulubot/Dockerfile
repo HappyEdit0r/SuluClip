@@ -6,7 +6,7 @@ RUN npm install -g pnpm@10.28.0
 COPY services/sulubot/package.json services/sulubot/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY services/sulubot/ ./
-# the client is generated without Prisma's schema engine: SuluBot runs its own migrations (src/db/migrate.ts)
+# the client is generated without Prisma's schema engine: SuluBot runs its own migrations (src/database/migrate.ts)
 RUN PRISMA_SCHEMA_ENGINE_BINARY=/bin/true pnpm build && pnpm prune --prod --ignore-scripts
 
 FROM node:22-slim

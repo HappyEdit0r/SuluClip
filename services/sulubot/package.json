@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "SuluBot: the YouTube, Twitch and Discord chatbot beside SuluClip",
+  "description": "SuluBot: the YouTube Live chatbot beside SuluClip",
   "engines": {
     "node": ">=22.12"
   },
@@ -13,7 +13,7 @@
     "build": "pnpm generate && tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "migrate": "node dist/db/migrate.js",
+    "migrate": "node dist/database/migrate.js",
     "start:api": "node dist/apps/api.js",
     "start:bot": "node dist/apps/bot.js",
     "start:jobs": "node dist/apps/jobs.js",
@@ -23,7 +23,6 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bullmq": "6.9.1",
-    "discord.js": "14.29.0",
     "fastify": "5.12.10",
     "ioredis": "6.2.0",
     "pg": "^8.16.0",

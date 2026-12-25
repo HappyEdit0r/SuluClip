@@ -1,16 +1,15 @@
-import type { ChatMessage, Platform, PlatformEvent, Port } from "../core/types.js";
+import type { ChatMessage, Live, StreamEvent } from "../core/types.js";
 
 export interface Hooks {
-  message(m: ChatMessage): void; event(e: PlatformEvent): void;
+  message(m: ChatMessage): void; event(e: StreamEvent): void;
   status(s: "connecting" | "on" | "waiting" | "error", note?: string): void;
-  /** new keys from the platform (they are replaced now and then): kept, locked, in the database */
-  keep(secret: Record<string, unknown>): Promise<void>;
+  /** the livestream the bot is in, or null; `mod`: whether SULUBOT is a moderator there (null: not known yet) */
+  live(l: (Live & { chat: string; mod: boolean | null }) | null): void;
 }
-export interface Link extends Port { platform: Platform; start(): Promise<void>; stop(): Promise<void> }
 /** Signing in again is needed: trying more often won't help. */
 export class SignInAgain extends Error {}
 
-/** Our own messages come back as chat. The bot may write as the streamer's own account, so the name alone doesn't
+/** Our own messages come back as chat. When the bot writes as the streamer's own channel, the name alone doesn't
  *  tell; what was just sent does. */
 export class Echo {
   private ids = new Set<string>(); private texts: { t: string; at: number }[] = [];
@@ -43,4 +42,20 @@ export class Pace {
   }
 }
 export const nap = (ms: number, s?: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); s?.removeEventListener("abort", done); r(); } s?.addEventListener("abort", done); if (s?.aborted) done(); });
-export const cardText = (c: { title: string; text?: string; url?: string }) => [c.title, c.text, c.url].filter(Boolean).join(" ");
+
+/** The JSON objects in an answer that arrives bit by bit: `[{…},` … `{…}]` or one after another. */
+export async function* objects(parts: AsyncIterable<Uint8Array>): AsyncGenerator<Record<string, any>> {
+  const dec = new TextDecoder(); let buf = "", i = 0, depth = 0, from = -1, str = false, esc = false;
+  for await (const p of parts) {
+    buf += dec.decode(p, { stream: true });
+    for (; i < buf.length; i++) {
+      const c = buf[i];
+      if (str) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') { if (depth) str = true; continue; }
+      if (c === "{" && depth++ === 0) from = i;
+      if (c === "}" && depth && --depth === 0) { yield JSON.parse(buf.slice(from, i + 1)); buf = buf.slice(i + 1); i = -1; from = -1; }
+    }
+    if (!depth) { buf = ""; i = 0; }
+    if (buf.length > 8e6) throw new Error("YouTube sent something too long.");
+  }
+}
