@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; cd "$ROOT"
 BACKUPS="${SULUBOT_BACKUPS:-/srv/suluclip/backups/sulubot}"
 say() { echo "  $*"; }
 die() { echo; echo "  STOPPED: $*"; exit 1; }
-ask() { local a; read -r -p "  $* (yes/no) " a; [ "$a" = yes ]; }
+ask() { local a; [ "${SULUBOT_YES:-}" = 1 ] && return 0; read -r -p "  $* (yes/no) " a; [ "$a" = yes ]; }
 val() { sed -n "s/^$1=//p" .env | tail -1; }
 [ -f .env ] || die "There is no .env here. Install SuluClip first."
 command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "Docker isn't here."
