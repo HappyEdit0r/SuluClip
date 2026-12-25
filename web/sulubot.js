@@ -66,7 +66,7 @@ const SB = (() => {
     ${r.status === "ready" && r.job ? `<span class="sb-do">${btn("seeclip", "Watch", "", `data-j="${esc(r.job)}" data-c="${esc(r.clip)}"`)}${has("publish") ? (r.review === "waiting" || r.review === "none" ? btn("approve", "Approve and share", "main", `data-id="${r.id}"`) : "") + (r.review === "waiting" || r.review === "approved" ? btn("decline", r.review === "approved" ? "Take the link back" : "Don't share", "", `data-id="${r.id}"`) : "") : ""}</span>` : ""}</div>`;
   /** What the bot is doing right now. Only says what the bot itself reported. */
   function state(o) {
-    if (!o) return ["none", "Loading", ""]; if (st.guest) return ["none", "Ask the owner for access", ""]; if (!o.me) return ["none", "Not connected yet", "Connect your YouTube channel to begin."];
+    if (!o) return ["none", "Loading", ""]; if (!o.me) return ["none", "Not connected yet", "Connect your YouTube channel to begin."];
     if (!o.bot && st.set?.bot.speakAs === "bot") return ["none", "SULUBOT has no channel yet", "It needs a YouTube channel of its own to write in your chat."];
     if (!o.joined) return ["none", "Not in your channel", "Press Join Channel once. After that it joins every livestream by itself."];
     if (o.live) return ["on", "In your live chat", `${o.live.title}. Live for ${span((Date.now() - o.live.start) / 1000)}${o.live.viewers === null ? "" : `, ${o.live.viewers.toLocaleString()} watching`}.`];
@@ -301,11 +301,10 @@ const SB = (() => {
     q(".sb-menu [aria-current]")?.scrollIntoView({block: "nearest"}); const box = q(".sb-in"); if (moved) { box.innerHTML = `<div class="sb-empty">Loading…</div>`; up(); }
     let html;
     try {
-      if (!st.me) { st.on = await api("/api/sulubot/status"); if (st.on.on && st.on.up) { let me = await get("me"); if (me.guest && !st.ws && me.workspaces[0]) { st.ws = me.workspaces[0].ws; me = await get("me"); }        // a helper: the owner's bot opens by itself
-        st.guest = me.guest && !st.ws; st.set = await get("settings"); st.me = me; q(".sb-say").hidden = st.guest || !has("chat"); recall(); openLive(); look().catch(() => {}); } }
-      const off = !st.on.on || !st.on.up; b.classList.toggle("off", off); b.classList.toggle("helper", !off && (st.guest || !has("connect")));
+      if (!st.me) { st.on = await api("/api/sulubot/status"); if (st.on.on && st.on.up) { [st.me, st.set] = await Promise.all([get("me"), get("settings")]); q(".sb-say").hidden = !has("chat"); recall(); openLive(); look().catch(() => {}); } }
+      const off = !st.on.on || !st.on.up; b.classList.toggle("off", off);
       html = !st.on.on ? card("SULUBOT is ready to be switched on", "Your stream. Your chat. Your bot. It isn't running on this SuluClip yet.", `<ol><li>On your own computer: double-click <b>SETUP-SULUBOT.bat</b>, then <b>START-SULUBOT.bat</b>.</li><li>On a server: run <b>SETUP-SULUBOT-VPS.sh</b>.</li></ol>`)
-        : !st.on.up ? card("SULUBOT isn't answering", "It may be starting. SuluClip itself works as usual.", "", btn("retry", "Try again", "main")) : st.guest ? card("You don't have to set up anything", "", `<p>This SuluClip has one SULUBOT, and the owner runs it. You can use it as soon as the owner lets you in:</p><ol><li>The owner opens <b>SULUBOT</b>, <b>Bot Settings</b>.</li><li>Under <b>Your team</b> they pick what you may do.</li></ol><p>Then the bot opens here by itself.</p>`, btn("retry", "Look again", "main")) : (st.on.bot && st.on.jobs ? "" : `<div class="sb-warn"><span>A part of SULUBOT isn't running${st.on.bot ? "" : " (chat)"}${st.on.jobs ? "" : " (jobs)"}. Start SULUBOT again.</span></div>`) + await (PAGE[page] || PAGE.overview)();
+        : !st.on.up ? card("SULUBOT isn't answering", "It may be starting. SuluClip itself works as usual.", "", btn("retry", "Try again", "main")) : (st.on.bot && st.on.jobs ? "" : `<div class="sb-warn"><span>A part of SULUBOT isn't running${st.on.bot ? "" : " (chat)"}${st.on.jobs ? "" : " (jobs)"}. Start SULUBOT again.</span></div>`) + await (PAGE[page] || PAGE.overview)();
     } catch (e) { html = card("That didn't load", esc(e.message), "", btn("retry", "Try again", "main")); }
     if (mine !== turn || !root()) return;
     box.innerHTML = html; paintAll(); if (page === "builder") see();

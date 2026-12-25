@@ -117,25 +117,8 @@ def tell(kind: str, data: dict) -> None:
 
 
 # ------------------------------------------------------------------ the dashboard
-_boss = (0.0, "")          # the owner's id, looked up once a minute
-
-
-def _owner() -> str:
-    """The one who set this SuluClip up: the first admin. The other accounts help with that one's bot."""
-    global _boss
-    if time.monotonic() > _boss[0]:
-        with db.engine.connect() as c:
-            u = c.execute(sa.select(db.users.c.id).where(db.users.c.is_admin == sa.true(), db.users.c.disabled == sa.false())
-                          .order_by(db.users.c.created_at).limit(1)).scalar()
-        _boss = (time.monotonic() + 60, u or "")
-    return _boss[1]
-
-
 def _who(user) -> str:
-    who = {"id": user.id, "name": (user.name or "")[:80], "admin": bool(user.is_admin)}
-    if config.ACCOUNTS and not user.is_admin:
-        who["owner"] = _owner()
-    return json.dumps(who, ensure_ascii=True)
+    return json.dumps({"id": user.id, "name": (user.name or "")[:80], "admin": bool(user.is_admin)}, ensure_ascii=True)
 
 
 @router.get("/api/sulubot/status")

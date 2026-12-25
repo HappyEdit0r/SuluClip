@@ -196,15 +196,6 @@ describe("connecting", () => {
       await api("POST", "/v1/leave"); await hub.sync(A); expect(hub.links.size).toBe(0); expect((await api("GET", "/v1/overview")).d).toMatchObject({ joined: false, live: null }); await api("DELETE", "/v1/connections/bot"); expect(g.seen.at(-1)!.path).toBe("/revoke"); expect(await db.connection.count()).toBe(1);
     } finally { await hub.stop(); await g.close(); }
   }, 30000);
-  it("the other accounts use the owner's bot: nothing to connect, nothing to see until they are let in", async () => {
-    const bob = { id: B, name: "Bob", admin: false, owner: A }, keys = { clientId: CID, clientSecret: "x" }, g = await pretend(); try {
-      expect((await api("GET", "/v1/me")).d).toMatchObject({ guest: false, workspaces: [{ name: "Mine" }] }); expect((await api("GET", "/v1/me", undefined, bob)).d).toMatchObject({ guest: true, workspaces: [] });
-      for (const p of ["youtube", "bot"]) expect((await api("POST", `/v1/connect/${p}/start`, keys, bob)).code).toBe(403); expect((await api("GET", `/v1/overview?ws=${A}`, undefined, bob)).code).toBe(404);
-      await api("PUT", `/v1/members/${B}`, { role: "administrator" }); expect((await api("GET", "/v1/me", undefined, bob)).d.workspaces).toMatchObject([{ ws: A, role: "administrator" }]); expect((await api("GET", `/v1/overview?ws=${A}`, undefined, bob)).code).toBe(200); expect((await api("POST", `/v1/connect/youtube/start?ws=${A}`, keys, bob)).code).toBe(403);
-      expect((await api("GET", "/v1/me", undefined, { id: B, name: "Bob", admin: false })).d.guest).toBe(false);                    // SuluClip on someone's own computer
-      await db.connection.create({ data: { ws: B, platform: "youtube", label: "Bob", secret: "x" } }); expect((await api("GET", "/v1/me", undefined, bob)).d).toMatchObject({ guest: false, workspaces: [{ name: "Mine" }, { ws: A }] });        // connected one before this: it stays
-    } finally { await g.close(); }
-  }, 30000);
   it("what was saved for Discord and Twitch stays, unused, until the owner deletes it", async () => {
     for (const ws of [A, B]) for (const platform of ["discord", "twitch"]) await db.connection.create({ data: { ws, platform, label: platform, secret: "locked" } }); await db.$executeRaw`INSERT INTO "Ticket" (id, ws, guild, channel, "userId", name) VALUES ('t1', ${A}, '1', '2', '3', 'x')`;
     const hub = new Hub(); await hub.sync(); expect(hub.links.size).toBe(0); expect(JSON.stringify((await api("GET", "/v1/connections")).d)).not.toMatch(/discord|twitch/); expect((await api("GET", "/v1/leftovers")).d).toMatchObject({ rows: 1, connections: [{}, {}] }); expect((await api("POST", "/v1/leftovers/delete", {})).code).toBe(400); expect(await db.connection.count()).toBe(4);
