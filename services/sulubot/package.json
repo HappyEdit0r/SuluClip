@@ -1,0 +1,48 @@
+{
+  "name": "sulubot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SuluBot: the YouTube, Twitch and Discord chatbot beside SuluClip",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "pnpm generate && tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "migrate": "node dist/db/migrate.js",
+    "start:api": "node dist/apps/api.js",
+    "start:bot": "node dist/apps/bot.js",
+    "start:jobs": "node dist/apps/jobs.js",
+    "start": "node dist/apps/all.js"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "6.9.1",
+    "discord.js": "14.29.0",
+    "fastify": "5.12.10",
+    "ioredis": "6.2.0",
+    "pg": "^8.16.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "@types/pg": "^8.15.0",
+    "@types/ws": "^8.18.2",
+    "prisma": "7.10.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "mysql2": ">=3.24.7 <4",
+      "effect": ">=3.22.1 <4"
+    },
+    "onlyBuiltDependencies": []
+  }
+}

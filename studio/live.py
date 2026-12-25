@@ -1059,6 +1059,8 @@ class Session:
                 c["reason"] = req["why"]
             if req.get("hook"):                  # a heading typed on the timeline
                 c["hook"] = req["hook"]
+            if req.get("sb"):                    # asked for in chat: SuluBot is told when it is done
+                c["sb"] = req["sb"]
             self._add_clip(c)
 
     def _add_clip(self, c):
@@ -1206,7 +1208,7 @@ class Session:
             pass
         return guess
 
-    def clip_range(self, a, b, hook=""):
+    def clip_range(self, a, b, hook="", sb=""):
         """A clip of a..b of this recording (marked on the live timeline), made like one asked for by hand: the AI
         writes its title and heading from what is said, unless a heading was typed."""
         end = self.samples / SR
@@ -1220,7 +1222,7 @@ class Session:
         if self.segments and a < self.segments[0][1] - 1:
             raise ValueError("That part is no longer kept. Mark something more recent.")
         self.manual.append({"start": round(a, 2), "end": round(b, 2), "why": "Marked on the timeline",
-                            **({"hook": " ".join(str(hook).split())[:80]} if str(hook or "").strip() else {})})
+                            **({"hook": " ".join(str(hook).split())[:80]} if str(hook or "").strip() else {}), **({"sb": sb} if sb else {})})
 
     def set_ai_paused(self, on: bool):
         """Pause AI or carry on: while paused no AI checks are made; clips asked for by hand are still made."""
@@ -1229,13 +1231,13 @@ class Session:
             self.last_check = self.t_done          # the AI's schedule starts again from here
         self._publish()
 
-    def clip_last(self, seconds):
+    def clip_last(self, seconds, sb=""):       # sb: the SuluBot request this clip answers
         end = self.samples / SR
         if self.seg_clock and self.seg_clock < end:
             end = self.seg_clock        # the picture has not caught up with the sound: clip what was recorded
         if end < 5:
             raise ValueError("Nothing has been recorded yet.")
-        self.manual.append({"start": max(0.0, end - seconds), "end": end})
+        self.manual.append({"start": max(0.0, end - seconds), "end": end, **({"sb": sb} if sb else {})})
 
     def _save_state(self):
         with self.lock:

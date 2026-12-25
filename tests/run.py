@@ -72,6 +72,7 @@ def main() -> int:
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),
                 ("captions as SRT and VTT files", ["tests/test_subtitles.py"]),
+                ("SuluBot: the signed door, clips from chat, share links, AI replies", ["tests/test_sulubot.py"]),
                 ("your own words, silences cut, square and wide", ["tests/test_shapes.py"]),
                 ("caption fonts: each bundled with its licence and really drawn", ["tests/test_fonts.py"]),
                 ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),

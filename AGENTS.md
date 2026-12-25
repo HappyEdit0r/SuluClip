@@ -50,6 +50,10 @@ are there, and only then offer to delete the old folder. Never delete anything w
 | `studio/db.py` | Database tables (SQLAlchemy core; SQLite or PostgreSQL) |
 | `studio/updates.py`, `studio/apply_update.py` | Finding and installing new versions: with git, or with a new setup file (Windows) |
 | `site/` | The web version (Vercel, root directory `site`): plain files, no build step, everything runs in the visitor's browser. `js/media.js` reads and writes video, `js/draw.js` draws captions and layouts, `js/ai.js` talks to Gemini with the visitor's own key, `js/hear.js` and `js/hear-worker.js` write captions on the device (Whisper). `tests/site_check.py` uses it in a real browser (workflow: Website); give that workflow the address to check the published site |
+| `services/sulubot/` | SuluBot, the YouTube, Twitch and Discord chatbot: its own program (TypeScript, Node.js) with its own database. Tests: `pnpm test` there. See `docs/SULUBOT.md` |
+| `studio/sulubot.py` | The only door between SuluClip and SuluBot: passes the dashboard's requests on, and answers SuluBot's signed ones (clips from chat, AI replies, share links) |
+| `web/sulubot.js`, `web/sulubot.css`, `web/sulubot-overlay.html` | The SULUBOT section of the app, and the page OBS overlays show |
+| `integrations/obs/bridge.py` | Runs beside OBS on the streamer's computer; calls out, so OBS is never reachable from the internet |
 | `SuluClip.bat`, `start.py`, `installer/` | The Windows starter, first-time setup, and what builds SuluClip-Setup.exe |
 | `web/index.html` | The whole signed-in app, one file, no build step |
 

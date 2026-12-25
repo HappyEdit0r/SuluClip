@@ -26,7 +26,7 @@ import asyncio
 import tempfile
 from . import clipstudio
 from . import admin as admins
-from . import campaigns, discover, rising, zernio
+from . import campaigns, discover, rising, sulubot, zernio
 from . import account, load, shortcut, updates
 from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, engine, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
@@ -106,6 +106,7 @@ def _startup():
     jobs.start()
     live.start()
     posting.start()
+    sulubot.start()
     updates.note_version(used_before=any(config.USERS_DIR.glob("*/*")))
     updates.start(idle=_nothing_running)   # looks for a newer SuluClip every minute, in the background
     discover.warm_up()
@@ -191,7 +192,8 @@ class Gate:
             # No sign-in: whoever opens the page is the owner. Because nothing else stands in the way, the page
             # must have been asked for by its real address (a number, "localhost", or the address in settings),
             # so another website cannot reach it through a made-up name that points at this machine.
-            if not _own_address(req.headers.get("host", "")):
+            # (SuluBot reaches it by a name of its own; it is let in by its signature alone, checked in sulubot.py)
+            if not _own_address(req.headers.get("host", "")) and not path.startswith("/pub/sulubot/in/"):
                 return await deny(403, "Open SuluClip by its own address.")
             # Something passed this on from elsewhere (a tunnel, a proxy): without sign-in that is never let in, unless
             # the owner wrote that address in the settings on purpose.
@@ -291,6 +293,7 @@ class Gate:
 
 
 app.add_middleware(Gate)
+app.include_router(sulubot.router)
 
 
 class Compress:
@@ -663,9 +666,9 @@ def brand(name: str):
 
 @app.get("/assets/{name}")
 def asset(name: str):
-    if not re.fullmatch(r"[\w\-]+\.js", name) or not (WEB / name).is_file():
+    if not re.fullmatch(r"[\w\-]+\.(js|css)", name) or not (WEB / name).is_file():
         raise HTTPException(404)
-    return FileResponse(WEB / name, media_type="text/javascript", headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"})
+    return FileResponse(WEB / name, media_type="text/css" if name.endswith(".css") else "text/javascript", headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"})
 
 
 @app.get("/favicon.ico")

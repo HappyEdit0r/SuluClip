@@ -6,6 +6,13 @@
 - Captions without a key: the speech is written down on the visitor's own device (a download of about 80 MB, the first time only). Good in English; Hindi, Urdu and Punjabi come out much better with Gemini.
 - Fixed: writing captions could wait for ever. Every request to Gemini now has a time limit, other models are tried when one is busy or used up, and when nothing helps the page says why and what to do.
 
+## Next version
+
+- SuluBot: one chatbot for YouTube, Twitch and Discord, inside SuluClip. Commands, moderation, timers, giveaways, points, tickets, reaction roles, automations and OBS overlays, in a section of its own in the menu.
+- Clips from chat: a moderator types !clip30 and SuluClip cuts it from the recording. Nothing is shared until you approve it, and a shared link can be taken back.
+- SuluAI answers !ai in chat, in Punjabi, Hindi, Urdu or English, with a daily limit of its own.
+- SuluBot is off until you set it up. Without it, SuluClip works exactly as before.
+
 ## 1.3.95
 
 - SULU AI Engine: SuluClip's own AI, on your own computer. No key, no account, no cost and no limits, and what is said in your videos isn't sent to any AI service. Set it up on the AI page with one press (about 2.7 GB, once). After that it works without the internet.

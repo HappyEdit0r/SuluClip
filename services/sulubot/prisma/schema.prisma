@@ -1,0 +1,267 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/gen"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// `ws` (workspace) is the id of the SuluClip account the row belongs to. Every query filters on it.
+
+model Workspace {
+  id String @id
+  settings Json @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model Member {
+  ws String
+  userId String
+  name String @default("")
+  role String
+  grants Json @default("{}")
+
+  @@id([ws, userId])
+  @@index([userId])
+}
+
+model Connection {
+  id String @id @default(uuid())
+  ws String
+  platform String
+  label String @default("")
+  secret String
+  meta Json @default("{}")
+  enabled Boolean @default(true)
+  status String @default("waiting")
+  error String @default("")
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([ws, platform])
+}
+
+model Command {
+  id String @id @default(uuid())
+  ws String
+  name String
+  aliases String[] @default([])
+  reply String
+  role String @default("everyone")
+  cooldown Int @default(5)
+  userCooldown Int @default(10)
+  platforms String[] @default([])
+  enabled Boolean @default(true)
+  uses Int @default(0)
+  @@unique([ws, name])
+}
+
+model Timer {
+  id String @id @default(uuid())
+  ws String
+  name String
+  messages String[] @default([])
+  everyMin Int @default(15)
+  minLines Int @default(5)
+  platforms String[] @default([])
+  enabled Boolean @default(true)
+  at Int @default(0)
+  lastAt DateTime @default(now()) @db.Timestamptz(3)
+  linesAt Int @default(0)
+  @@index([ws])
+}
+
+model Viewer {
+  ws String
+  platform String
+  uid String
+  name String @default("")
+  points Int @default(0)
+  messages Int @default(0)
+  xp Int @default(0)
+  level Int @default(0)
+  warnings Int @default(0)
+  lastAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([ws, platform, uid])
+  @@index([ws, points])
+}
+
+model Ledger {
+  id BigInt @id @default(autoincrement())
+  ws String
+  platform String
+  uid String
+  delta Int
+  why String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, at])
+}
+
+model Giveaway {
+  id String @id @default(uuid())
+  ws String
+  title String
+  keyword String
+  cost Int @default(0)
+  status String @default("open")
+  winners Json @default("[]")
+  endsAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, status])
+}
+
+model Entry {
+  giveawayId String
+  platform String
+  uid String
+  name String
+  at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([giveawayId, platform, uid])
+}
+
+model ModLog {
+  id BigInt @id @default(autoincrement())
+  ws String
+  platform String
+  uid String
+  name String
+  rule String
+  action String
+  text String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, at])
+}
+
+model BotLog {
+  id BigInt @id @default(autoincrement())
+  ws String
+  level String
+  source String
+  text String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, at])
+}
+
+model StreamEvent {
+  id BigInt @id @default(autoincrement())
+  ws String
+  platform String
+  kind String
+  name String @default("")
+  amount Float @default(0)
+  text String @default("")
+  dedupe String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([ws, dedupe])
+  @@index([ws, at])
+}
+
+model Overlay {
+  id String @id @default(uuid())
+  ws String
+  name String
+  kind String
+  tokenHash String
+  settings Json @default("{}")
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tokenHash])
+  @@index([ws])
+}
+
+model Automation {
+  id String @id @default(uuid())
+  ws String
+  name String
+  trigger Json @default("{}")
+  conditions Json @default("{}")
+  actions Json @default("[]")
+  cooldown Int @default(10)
+  enabled Boolean @default(true)
+  runs Int @default(0)
+  lastAt DateTime? @db.Timestamptz(3)
+  @@index([ws])
+}
+
+model ClipRequest {
+  id String @id @default(uuid())
+  ws String
+  platform String
+  uid String
+  name String
+  kind String
+  seconds Int @default(30)
+  status String @default("waiting")
+  job String @default("")
+  clip String @default("")
+  title String @default("")
+  score Int @default(0)
+  length Int @default(0)
+  url String @default("")
+  error String @default("")
+  review String @default("none")
+  announcedAt DateTime? @db.Timestamptz(3)
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, at])
+  @@index([status])
+}
+
+model Highlight {
+  id String @id @default(uuid())
+  ws String
+  job String
+  streamAt Float
+  score Int
+  signals Json @default("{}")
+  status String @default("new")
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([ws, at])
+}
+
+model Ticket {
+  id String @id @default(uuid())
+  ws String
+  guild String
+  channel String
+  userId String
+  name String
+  status String @default("open")
+  at DateTime @default(now()) @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  @@index([ws, status])
+  @@unique([channel])
+}
+
+model RoleMenu {
+  id String @id @default(uuid())
+  ws String
+  channelId String
+  messageId String @default("")
+  title String
+  roles Json @default("[]")
+  @@index([ws])
+}
+
+model AiUse {
+  ws String
+  day String
+  count Int @default(0)
+  tokens Int @default(0)
+
+  @@id([ws, day])
+}
+
+model DayStat {
+  ws String
+  day String
+  platform String
+  messages Int @default(0)
+  commands Int @default(0)
+  moderated Int @default(0)
+  clips Int @default(0)
+
+  @@id([ws, day, platform])
+}

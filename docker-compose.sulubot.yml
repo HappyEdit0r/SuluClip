@@ -1,0 +1,63 @@
+# SuluBot beside SuluClip. Everything here is new and separate: its own database, its own Redis, no open ports. SuluClip's
+# containers, database and videos are not touched. SETUP-SULUBOT-VPS.sh adds this file to COMPOSE_FILE in .env.
+x-bot: &bot
+  image: sulubot:latest
+  build: { context: ., dockerfile: services/sulubot/Dockerfile }
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    sulubot-db: { condition: service_healthy }
+    sulubot-redis: { condition: service_healthy }
+  environment: &env
+    SULUBOT_DATABASE_URL: postgresql://sulubot:${SULUBOT_DB_PASSWORD:?run SETUP-SULUBOT first}@sulubot-db:5432/sulubot
+    SULUBOT_REDIS_URL: redis://sulubot-redis:6379
+    SULUBOT_SECRET: ${SULUBOT_SECRET:?run SETUP-SULUBOT first}
+    SULUBOT_KEY: ${SULUBOT_KEY:?run SETUP-SULUBOT first}
+    SULUCLIP_INTERNAL_URL: ${SULUCLIP_INTERNAL_URL:-http://app:8787}
+    SULUBOT_AI_AT_ONCE: ${SULUBOT_AI_AT_ONCE:-1}
+    SULUBOT_YOUTUBE_UNITS: ${SULUBOT_YOUTUBE_UNITS:-9000}
+  # small shares, and a low turn at the processor: making videos always comes first
+  mem_limit: 512m
+  cpus: 1
+  cpu_shares: 256
+  logging: &log { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  sulubot-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: sulubot, POSTGRES_PASSWORD: "${SULUBOT_DB_PASSWORD:?run SETUP-SULUBOT first}", POSTGRES_DB: sulubot }
+    volumes: ["sulubot_db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sulubot"], interval: 10s, timeout: 5s, retries: 6 }
+    mem_limit: 512m
+    cpu_shares: 256
+    logging: *log
+  sulubot-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # waiting work is written to disk, so a restart loses none of it
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["sulubot_redis:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, timeout: 5s, retries: 6 }
+    mem_limit: 256m
+    cpu_shares: 256
+    logging: *log
+  sulubot-api:
+    <<: *bot
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 20s, timeout: 6s, start_period: 30s, retries: 5 }
+  sulubot-bot:
+    <<: *bot
+    command: ["node", "dist/apps/bot.js"]
+    depends_on: { sulubot-api: { condition: service_healthy } }     # the API brings the database up to date first
+  sulubot-jobs:
+    <<: *bot
+    command: ["node", "dist/apps/jobs.js"]
+    depends_on: { sulubot-api: { condition: service_healthy } }
+
+volumes:
+  sulubot_db:
+  sulubot_redis:

@@ -23,6 +23,9 @@ CLAUDE.local.md
 *.bat
 !*-SuluAI.bat
 !SuluClip.bat
+!*-SULUBOT.bat
+!*-ALL.bat
+!OBS-BRIDGE.bat
 Thumbs.db
 .DS_Store
 

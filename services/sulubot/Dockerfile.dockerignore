@@ -1,0 +1,7 @@
+**
+!services/sulubot
+services/sulubot/node_modules
+services/sulubot/dist
+services/sulubot/src/gen
+services/sulubot/test
+**/.env

@@ -1,0 +1,13 @@
+# SuluBot in Docker Desktop, SuluClip running normally on the same computer. Used by START-SULUBOT.bat.
+name: sulubot
+services:
+  sulubot-api:
+    ports: ["127.0.0.1:8788:8788"]
+    environment: { SULUCLIP_INTERNAL_URL: "http://host.docker.internal:8787" }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  sulubot-bot:
+    environment: { SULUCLIP_INTERNAL_URL: "http://host.docker.internal:8787" }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  sulubot-jobs:
+    environment: { SULUCLIP_INTERNAL_URL: "http://host.docker.internal:8787" }
+    extra_hosts: ["host.docker.internal:host-gateway"]

@@ -1,0 +1,55 @@
+# SuluBot's checks. Runs on pull requests that touch it, or by hand. It publishes nothing.
+name: SuluBot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["services/sulubot/**", "studio/**", "web/sulubot*", "integrations/**", "scripts/sulubot/**", "docker-compose*.yml", "*.sh", "tests/test_sulubot.py", ".github/workflows/sulubot.yml"]
+permissions:
+  contents: read
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: { image: "postgres:16-alpine", env: { POSTGRES_PASSWORD: test, POSTGRES_DB: sulubot_test }, ports: ["55432:5432"], options: "--health-cmd pg_isready --health-interval 5s --health-retries 10" }
+      redis: { image: "redis:7-alpine", ports: ["56379:6379"] }
+    env: { SULUBOT_DATABASE_URL: "postgresql://postgres:test@127.0.0.1:55432/sulubot_test" }
+    defaults: { run: { working-directory: services/sulubot } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: services/sulubot/package.json }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: services/sulubot/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
+      - run: pnpm build
+      - run: pnpm test                         # also runs the migrations on an empty database, twice
+  suluclip:
+    runs-on: ubuntu-latest
+    container: python:3.11-slim
+    timeout-minutes: 20
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ffmpeg ca-certificates
+      - uses: actions/checkout@v5
+      - run: pip install -r requirements.txt
+      - run: python tests/test_sulubot.py
+      - run: pip install pip-audit && pip-audit -r requirements.txt || true     # shown, not enforced: SuluClip's own list
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f services/sulubot/Dockerfile -t sulubot:test .
+      - run: sudo apt-get install -y shellcheck && shellcheck -S warning -x -e SC2086 *.sh scripts/sulubot/*.sh
+      - run: git archive --format=zip -o SuluClip-SuluBot.zip HEAD && sha256sum SuluClip-SuluBot.zip > SuluClip-SuluBot.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with: { name: SuluClip-SuluBot, path: "SuluClip-SuluBot.zip*", retention-days: 7 }
+  scan:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: github/codeql-action/init@v3
+        with: { languages: "javascript-typescript,python" }
+      - uses: github/codeql-action/analyze@v3
