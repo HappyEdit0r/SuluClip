@@ -265,11 +265,6 @@ label.ck input{accent-color:var(--brand);margin:0}
 .tabbtn.on .n{background:var(--brand-soft);color:var(--brand-ink)}
 .tabbtn.on svg{color:var(--brand)}
 @keyframes tabin{from{transform:scaleX(.3);opacity:0}to{transform:none;opacity:1}}
-.getvid{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--brand-soft)}
-.getvid>div:nth-child(2){flex:1;min-width:220px}
-.getvid b{display:block;font-size:14.5px;color:var(--brand-ink)}
-.getvid span{font-size:13px;color:var(--dim);line-height:1.5}
-.getvid .gv-act{display:flex;gap:8px;flex-wrap:wrap}
 .soonbox{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--brand-soft);font-size:13.5px;line-height:1.5;color:var(--text)}
 .soonbox .pill{background:var(--brand-ink);color:#fff;flex:none;margin-top:1px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--muted);color:var(--dim);white-space:nowrap;text-decoration:none}
@@ -3250,16 +3245,9 @@ function playerSrc(k, e) {
   if (k === "kick") return `https://player.kick.com/${encodeURIComponent(e)}?muted=true&autoplay=true`;
   return "";
 }
-// YouTube wouldn't hand a video over: a next step, not an error. The same link with "ss" before youtube.com opens a
-// download page for that exact video; the downloaded file comes back through the normal upload.
-const ytId = u => { try { const x = new URL(u); return x.hostname.endsWith("youtu.be") ? x.pathname.slice(1).split("/")[0]
-  : x.searchParams.get("v") || (x.pathname.match(/^\/(?:live|shorts|embed)\/([\w-]{6,})/) || [])[1] || ""; } catch { return ""; } };
-const ssLink = u => { const id = ytId(u); return id ? `https://www.ssyoutube.com/watch?v=${encodeURIComponent(id)}` : u.replace(/\/\/(www\.|m\.)?youtube\.com/, "//www.ssyoutube.com"); };
+// YouTube refused this server: one short line with Try again, no download and upload steps
 const isYtRefused = j => /^YouTube (didn't hand|isn't letting)/.test(j.error || "") && j.source?.type === "url";
-const getVid = j => `<div class="getvid"><span class="nc-ic">${ic("down")}</span><div><b>One quick step to get this video</b>
-    <span>YouTube didn't hand this one over. Download it in one click, then upload the file here. Your settings stay the same.</span></div>
-  <div class="gv-act"><a class="btn" href="${ssLink(j.source.url)}" target="_blank" rel="noopener noreferrer">${ic("down")}Download video</a>
-    <button class="btn primary" data-act="regetfile" data-j="${esc(j.id)}">${ic("up")}Upload it</button></div></div>`;
+const ytNo = j => `<p class="sub">YouTube is blocking this video on the server right now. <button class="rep" style="background:none;border:0;padding:0;font:inherit;color:var(--brand-ink);text-decoration:underline;cursor:pointer" data-act="resumejob" data-j="${esc(j.id)}">Try again</button></p>`;
 // Posting needs at least one platform's app set up on this server (Settings, Connected apps, by an admin). Until then
 // people who aren't admins see a short note instead of posting controls; the admin sees how to set it up.
 const postSoon = () => !S.status.user?.is_admin && !Object.values(S.status.connect || {}).some(Boolean) && !S.status.zernio && !(S.accounts || []).length;
@@ -5370,7 +5358,7 @@ function jobHtml(j) {
       ? `<div class="noclips"><span class="nc-ic">${ic("scissors")}</span><div><b>No clip-worthy moments found</b><span>The AI didn't rate any moment highly enough. Press Clip anyway and it looks again, closely, and makes clips from the best moments there are.</span></div>
           <button class="btn primary" data-act="clipanyway" data-j="${esc(j.id)}">${ic("scissors")}Clip anyway</button></div>`
       : j.status === "done" && !j.clips.length ? `<p class="sub">${esc(j.stage)}</p>` : ""}
-    ${j.error && isYtRefused(j) ? getVid(j) : j.error ? `<div class="err">${esc(j.error)}<button class="rep" data-act="resumejob" data-j="${esc(j.id)}">Try again</button><button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button></div>` : ""}${j.ai?.note ? `<p class="sub">${esc(j.ai.note)}</p>` : ""}${j.options?.ask && j.kind !== "live" ? `<p class="sub">You told the AI: “${esc(j.options.ask)}”${j.ask_result === "none" ? ". Nothing in the video matched it, so these are its best moments." : ""}</p>` : ""}`;
+    ${j.error && isYtRefused(j) ? ytNo(j) : j.error ? `<div class="err">${esc(j.error)}<button class="rep" data-act="resumejob" data-j="${esc(j.id)}">Try again</button><button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button></div>` : ""}${j.ai?.note ? `<p class="sub">${esc(j.ai.note)}</p>` : ""}${j.options?.ask && j.kind !== "live" ? `<p class="sub">You told the AI: “${esc(j.options.ask)}”${j.ask_result === "none" ? ". Nothing in the video matched it, so these are its best moments." : ""}</p>` : ""}`;
 }
 /* ---- selecting several videos and clips: delete or download them together */
 const sel = () => (S.sel = S.sel || new Set());
@@ -9552,12 +9540,6 @@ document.addEventListener("click", async e => {
     }
     if (a === "tab") return setTab(d.t);
     if (a === "pickfile") return $("#file").click();
-    if (a === "regetfile") {            // the file of a video YouTube would not hand over: into the box on Home
-
-      if (S.view !== "overview") go("overview");
-      $("#file").click(); toast("Choose the video you downloaded, then press Make clips.");
-      return;
-    }
     if (a === "addmore") { const u = $("#url"); return u && !u.value ? (u.focus(), toast("Paste another link, or drop a file anywhere on the box.")) : $("#file").click(); }
     if (a === "closedlg") return $("#clipdlg").close();
     if (a === "openclip") return openClip(d.j, d.c);
