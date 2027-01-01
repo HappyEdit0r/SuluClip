@@ -1,0 +1,109 @@
+# SULUBOT for iPhone (ios/).
+# - A change on the branch ios-testflight: builds it without signing and tries it on a simulated iPhone. No keys, no upload.
+# - A tag such as ios-1.0.0: the same, then signs it and sends it to TestFlight. The tag is the version; the build number goes up
+#   by itself (this workflow's run number).
+# Never runs for pull requests, so nobody else's code gets near the keys.
+name: SULUBOT iPhone app
+on:
+  push:
+    branches: [ios-testflight]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+    tags: ["ios-[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+jobs:
+  check:
+    if: github.repository == 'HappyEdit0r/SuluClip'
+    runs-on: xcode-27                 # Apple asks for Xcode 26 or newer today, and for the iOS 27 SDK from April 2027
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Xcode is new enough for Apple
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          [ "$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')" -ge 26 ]
+      - name: Build for iPhone without signing
+        run: |
+          xcodebuild build -project ios/SULUBOT.xcodeproj -scheme SULUBOT -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO -quiet
+          python3 ios/ci/check_app.py build/phone/Build/Products/Release-iphoneos/SULUBOT.app
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Start a test SuluClip on this Mac
+        run: |
+          command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
+          pip install -q -r requirements.txt
+          nohup python ios/ci/test_site.py > build/site.log 2>&1 &
+          for _ in $(seq 60); do curl -sf http://localhost:8799/healthz && exit 0; sleep 2; done
+          cat build/site.log; exit 1
+      - name: Try the app on a simulated iPhone
+        run: |
+          # only in this copy, and never in the app that is uploaded: the test site has no HTTPS
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" ios/Info.plist
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = [([int(n) for n in re.findall(r"\d+", run.split("iOS-")[1])], d["name"], d["udid"]) for run, all in json.load(sys.stdin)["devices"].items() if "iOS-" in run for d in all if d["name"].startswith("iPhone")]
+          new = max(f[0] for f in found)
+          best = sorted((f for f in found if f[0] == new), key=lambda f: (not re.fullmatch(r"iPhone \d+", f[1]), f[1]))[0]
+          print(best[1], "with iOS", ".".join(map(str, best[0])), file=sys.stderr)
+          print(best[2])')
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          ffmpeg -v error -y -f lavfi -i testsrc=s=540x960:d=3:r=30 -pix_fmt yuv420p -c:v libx264 build/holiday.mp4
+          xcrun simctl addmedia "$id" build/holiday.mp4
+          xcodebuild test -project ios/SULUBOT.xcodeproj -scheme SULUBOT -destination "platform=iOS Simulator,id=$id" -derivedDataPath build/test \
+            -resultBundlePath build/tests.xcresult -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 > build/test.log 2>&1 \
+            || { grep -E "error:|Test Case .* (failed|passed)|\*\* TEST" build/test.log | tail -80; exit 1; }
+          grep -E "Test Case .* (failed|passed)|\*\* TEST" build/test.log
+      - name: Keep the pictures the tests took
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/pictures || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SULUBOT-test-pictures
+          path: |
+            build/pictures
+            build/test.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  testflight:
+    needs: check
+    if: github.ref_type == 'tag' && github.repository == 'HappyEdit0r/SuluClip'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Are the keys and the app there
+        run: bash ios/ci/upload.sh ready
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Build the app, still without signing
+        run: |
+          version="${GITHUB_REF_NAME#ios-}"
+          xcodebuild archive -project ios/SULUBOT.xcodeproj -scheme SULUBOT -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/SULUBOT.xcarchive MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO -quiet
+          python3 ios/ci/check_app.py build/SULUBOT.xcarchive/Products/Applications/SULUBOT.app "$version" "$BUILD"
+      - name: Sign it and send it to TestFlight
+        run: bash ios/ci/upload.sh send build/SULUBOT.xcarchive "${GITHUB_REF_NAME#ios-}" "$BUILD"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

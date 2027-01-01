@@ -1,0 +1,438 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		50BD07000000000000000032 /* proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 50BD07000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 50BD07000000000000000005;
+			remoteInfo = SULUBOT;
+		};
+		50BD07000000000000000033 /* proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 50BD07000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 50BD07000000000000000005;
+			remoteInfo = SULUBOT;
+		};
+		50BD07000000000000000004 /* SULUBOT.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = SULUBOT.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		50BD07000000000000000007 /* SULUBOTTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			includeInIndex = 0;
+			path = SULUBOTTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		50BD07000000000000000009 /* SULUBOTUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			includeInIndex = 0;
+			path = SULUBOTUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		50BD0700000000000000000D /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		50BD0700000000000000000A /* SULUBOT */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SULUBOT;
+			sourceTree = "<group>";
+		};
+		50BD0700000000000000000B /* SULUBOTTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SULUBOTTests;
+			sourceTree = "<group>";
+		};
+		50BD0700000000000000000C /* SULUBOTUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SULUBOTUITests;
+			sourceTree = "<group>";
+		};
+		50BD07000000000000000015 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000018 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD0700000000000000001B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000002 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				50BD0700000000000000000A,
+				50BD0700000000000000000B,
+				50BD0700000000000000000C,
+				50BD0700000000000000000D,
+				50BD07000000000000000003,
+			);
+			sourceTree = "<group>";
+		};
+		50BD07000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				50BD07000000000000000004,
+				50BD07000000000000000007,
+				50BD07000000000000000009,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		50BD07000000000000000005 /* SULUBOT */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50BD07000000000000000021;
+			buildPhases = (
+				50BD07000000000000000014,
+				50BD07000000000000000015,
+				50BD07000000000000000016,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				50BD0700000000000000000A,
+			);
+			name = SULUBOT;
+			packageProductDependencies = (
+			);
+			productName = SULUBOT;
+			productReference = 50BD07000000000000000004;
+			productType = "com.apple.product-type.application";
+		};
+		50BD07000000000000000006 /* SULUBOTTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50BD07000000000000000024;
+			buildPhases = (
+				50BD07000000000000000017,
+				50BD07000000000000000018,
+				50BD07000000000000000019,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50BD07000000000000000034,
+			);
+			fileSystemSynchronizedGroups = (
+				50BD0700000000000000000B,
+			);
+			name = SULUBOTTests;
+			packageProductDependencies = (
+			);
+			productName = SULUBOTTests;
+			productReference = 50BD07000000000000000007;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		50BD07000000000000000008 /* SULUBOTUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50BD07000000000000000027;
+			buildPhases = (
+				50BD0700000000000000001A,
+				50BD0700000000000000001B,
+				50BD0700000000000000001C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50BD07000000000000000035,
+			);
+			fileSystemSynchronizedGroups = (
+				50BD0700000000000000000C,
+			);
+			name = SULUBOTUITests;
+			packageProductDependencies = (
+			);
+			productName = SULUBOTUITests;
+			productReference = 50BD07000000000000000009;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		50BD07000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					50BD07000000000000000005 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					50BD07000000000000000006 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 50BD07000000000000000005;
+					};
+					50BD07000000000000000008 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 50BD07000000000000000005;
+					};
+				};
+			};
+			buildConfigurationList = 50BD0700000000000000001E;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 50BD07000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 50BD07000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				50BD07000000000000000005,
+				50BD07000000000000000006,
+				50BD07000000000000000008,
+			);
+		};
+		50BD07000000000000000016 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000019 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD0700000000000000001C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000014 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD0700000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50BD07000000000000000034 /* dependency */ = {
+			isa = PBXTargetDependency;
+			target = 50BD07000000000000000005;
+			targetProxy = 50BD07000000000000000032;
+		};
+		50BD07000000000000000035 /* dependency */ = {
+			isa = PBXTargetDependency;
+			target = 50BD07000000000000000005;
+			targetProxy = 50BD07000000000000000033;
+		};
+		50BD0700000000000000001F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		50BD07000000000000000020 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		50BD07000000000000000022 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		50BD07000000000000000023 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		50BD07000000000000000025 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SULUBOT.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SULUBOT";
+			};
+			name = Debug;
+		};
+		50BD07000000000000000026 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SULUBOT.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SULUBOT";
+			};
+			name = Release;
+		};
+		50BD07000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = SULUBOT;
+			};
+			name = Debug;
+		};
+		50BD07000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hxppy.sulubot.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = SULUBOT;
+			};
+			name = Release;
+		};
+		50BD0700000000000000001E /* list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50BD0700000000000000001F,
+				50BD07000000000000000020,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50BD07000000000000000021 /* list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50BD07000000000000000022,
+				50BD07000000000000000023,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50BD07000000000000000024 /* list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50BD07000000000000000025,
+				50BD07000000000000000026,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50BD07000000000000000027 /* list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50BD07000000000000000028,
+				50BD07000000000000000029,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 50BD07000000000000000001 /* Project object */;
+}
