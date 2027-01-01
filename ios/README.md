@@ -31,7 +31,7 @@ Never put a key in a file or a chat. The logs of this repository are public, so 
 
 ## Xcode
 
-Apple wants Xcode 26 or newer, and from April 2027 the iOS 27 SDK (Xcode 27). The workflow uses GitHub's `xcode-27` Mac, which is right for both.
+Apple wants Xcode 26 or newer, and from April 2027 the iOS 27 SDK (Xcode 27). The workflow uses GitHub's `macos-26` Mac, which has Xcode 26. Before April 2027, change `macos-26` to `xcode-27` in both places in `.github/workflows/ios.yml`. (On 1 January 2027 GitHub had no free `xcode-27` Macs, so builds never started there.)
 
 ## What is where
 

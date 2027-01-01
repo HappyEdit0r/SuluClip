@@ -17,7 +17,7 @@ concurrency:
 jobs:
   check:
     if: github.repository == 'HappyEdit0r/SuluClip'
-    runs-on: xcode-27                 # Apple asks for Xcode 26 or newer today, and for the iOS 27 SDK from April 2027
+    runs-on: macos-26                 # has Xcode 26, which Apple asks for today. Before April 2027: xcode-27, here and below
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
@@ -79,7 +79,7 @@ jobs:
   testflight:
     needs: check
     if: github.ref_type == 'tag' && github.repository == 'HappyEdit0r/SuluClip'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
