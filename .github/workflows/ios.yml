@@ -39,9 +39,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Start a test SuluClip on this Mac
+        timeout-minutes: 8
         run: |
-          command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
-          pip install -q -r requirements.txt
+          pip install -q --only-binary :all: -r requirements.txt imageio-ffmpeg      # Homebrew would build ffmpeg for half an hour
+          mkdir -p build/bin
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" build/bin/ffmpeg
+          export PATH="$PWD/build/bin:$PATH"
+          echo "$PWD/build/bin" >> "$GITHUB_PATH"
           nohup python ios/ci/test_site.py > build/site.log 2>&1 &
           for _ in $(seq 60); do curl -sf http://localhost:8799/healthz && exit 0; sleep 2; done
           cat build/site.log; exit 1
