@@ -67,7 +67,7 @@ jobs:
           xcrun simctl addmedia "$id" build/holiday.mp4
           xcodebuild test -project ios/SULUBOT.xcodeproj -scheme SULUBOT -destination "platform=iOS Simulator,id=$id" -derivedDataPath build/test \
             -resultBundlePath build/tests.xcresult -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 > build/test.log 2>&1 \
-            || { grep -E "error:|Test Case .* (failed|passed)|\*\* TEST" build/test.log | tail -80; exit 1; }
+            || { grep -E "error:|Test Case .* (failed|passed)|\*\* TEST|^ON SCREEN" build/test.log | tail -400; exit 1; }
           grep -E "Test Case .* (failed|passed)|\*\* TEST" build/test.log
       - name: Keep the pictures the tests took
         if: always()

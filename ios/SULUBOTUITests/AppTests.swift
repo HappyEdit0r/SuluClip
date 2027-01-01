@@ -15,20 +15,18 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(app.webViews.secureTextFields.firstMatch.waitForExistence(timeout: 90), "no sign-in page")
         picture("1 Sign in")
         signIn(app)
-        XCTAssertTrue(sulubot(app).waitForExistence(timeout: 30), "signing in did not open SULUBOT")
-        tapIfThere(app.webViews.buttons["Got it"])
+        XCTAssertTrue(appears(sulubot(app), in: app), "signing in did not open SULUBOT")
         picture("2 SULUBOT")
         sleep(3)
         app.terminate()
         app = launch()
-        XCTAssertTrue(sulubot(app).waitForExistence(timeout: 30), "not signed in any more after closing the app")
+        XCTAssertTrue(appears(sulubot(app), in: app), "not signed in any more after closing the app")
         XCTAssertFalse(app.webViews.secureTextFields.firstMatch.exists)
     }
 
     func test2PullToRefresh() {
         let app = signedIn("/app/sulubot")
-        XCTAssertTrue(sulubot(app).waitForExistence(timeout: 30))
-        tapIfThere(app.webViews.buttons["Got it"])
+        XCTAssertTrue(appears(sulubot(app), in: app))
         let before = loads(app)
         XCTAssertGreaterThan(before, 0)
         let window = app.windows.firstMatch
@@ -42,7 +40,7 @@ final class AppTests: XCTestCase {
     func test3OtherWebsitesOpenInSafari() {
         let app = signedIn("/terms")
         let link = app.webViews.links["Google API Services User Data Policy"].firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 30))
+        XCTAssertTrue(appears(link, in: app))
         link.tap()
         tapIfThere(springboard.buttons["Open"])
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -54,12 +52,14 @@ final class AppTests: XCTestCase {
 
     func test4DownloadToPhotos() {
         let app = signedIn("/app/videos")
-        tapIfThere(app.webViews.buttons["Got it"])
         let link = app.webViews.links["Download"].firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 30), "no clip to download")
-        link.tap()
         let save = app.buttons["Save to Photos"]
-        XCTAssertTrue(save.waitForExistence(timeout: 30), "the clip did not download")
+        for _ in 1...3 where !save.exists {             // again if a pop-up got in between
+            XCTAssertTrue(appears(link, in: app), "no clip to download")
+            link.tap()
+            _ = save.waitForExistence(timeout: 20)
+        }
+        XCTAssertTrue(save.exists, "the clip did not download")
         picture("4 Downloaded")
         save.tap()
         for name in ["Allow", "OK", "Add Photos Only"] where tapIfThere(springboard.buttons[name], wait: 4) { break }
@@ -69,7 +69,6 @@ final class AppTests: XCTestCase {
 
     func test5UploadFromPhotos() {
         let app = signedIn("/app/videos")
-        tapIfThere(app.webViews.buttons["Got it"])
         openUpload(app)
         picture("6 Upload menu")
         button(app, startsWith: "Photo Library").tap()
@@ -85,7 +84,6 @@ final class AppTests: XCTestCase {
 
     func test6UploadFromFilesOpens() {
         let app = signedIn("/app/videos")
-        tapIfThere(app.webViews.buttons["Got it"])
         openUpload(app)
         button(app, startsWith: "Choose File").tap()
         let files = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Recents', 'Browse', 'On My iPhone', 'Cancel'}")).firstMatch
@@ -116,10 +114,10 @@ final class AppTests: XCTestCase {
     private func signedIn(_ page: String) -> XCUIApplication {
         let first = launch()
         let form = first.webViews.secureTextFields.firstMatch, end = Date(timeIntervalSinceNow: 60)
-        while !form.exists, !sulubot(first).exists, Date() < end { usleep(300_000) }
+        while !form.exists, !sulubot(first).exists, !first.webViews.buttons["Got it"].exists, Date() < end { usleep(300_000) }
         if form.exists {
             signIn(first)
-            XCTAssertTrue(sulubot(first).waitForExistence(timeout: 30))
+            XCTAssertTrue(appears(sulubot(first), in: first))
             sleep(3)
         }
         if page == "/app/sulubot" { return first }
@@ -148,13 +146,35 @@ final class AppTests: XCTestCase {
 
     private func openUpload(_ app: XCUIApplication) {
         let upload = app.webViews.buttons["Upload"].firstMatch
-        XCTAssertTrue(upload.waitForExistence(timeout: 30), "no upload button")
+        XCTAssertTrue(appears(upload, in: app), "no upload button")
         upload.tap()
         XCTAssertTrue(button(app, startsWith: "Photo Library").waitForExistence(timeout: 15), "the upload menu did not open")
     }
 
     private func button(_ app: XCUIApplication, startsWith text: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+    }
+
+    /// Waits for something in the page, and closes SuluClip's own pop-ups on the way, as a person would: while "What's new"
+    /// is open, the page behind it can't be used, and the card about publishing lies over the clip's buttons.
+    private func appears(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let end = Date(timeIntervalSinceNow: 90)
+        var calm = 0
+        while Date() < end {
+            if let popup = [app.webViews.buttons["Got it"].firstMatch, app.webViews.buttons["Close"].firstMatch].first(where: { $0.exists && $0.isHittable }) {
+                popup.tap()
+                calm = 0
+            } else if element.exists {
+                calm += 1
+                if calm > 2 { return true }         // there, and nothing opened over it for a moment
+            }
+            usleep(700_000)
+        }
+        print("ON SCREEN for \(name):")
+        for line in app.debugDescription.split(separator: "\n").filter({ $0.contains("label:") || $0.contains("identifier:") }).prefix(70) {
+            print("ON SCREEN", line.trimmingCharacters(in: .whitespaces).prefix(170))
+        }
+        return false
     }
 
     @discardableResult
