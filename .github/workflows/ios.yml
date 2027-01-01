@@ -17,7 +17,9 @@ concurrency:
 jobs:
   check:
     if: github.repository == 'HappyEdit0r/SuluClip'
-    runs-on: macos-26                 # has Xcode 26, which Apple asks for today. Before April 2027: xcode-27, here and below
+    # Xcode 26, which Apple asks for today. An Intel Mac, because GitHub had none with an Apple chip free (January 2027).
+    # Before April 2027: xcode-27, here and below.
+    runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
@@ -79,7 +81,7 @@ jobs:
   testflight:
     needs: check
     if: github.ref_type == 'tag' && github.repository == 'HappyEdit0r/SuluClip'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 90
     env:
       BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
