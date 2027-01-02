@@ -19,7 +19,7 @@ jobs:
     if: github.repository == 'HappyEdit0r/SuluClip'
     # Xcode 26, which Apple asks for today. An Intel Mac, because GitHub had none with an Apple chip free (January 2027).
     # Before April 2027: xcode-27, here and below.
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
