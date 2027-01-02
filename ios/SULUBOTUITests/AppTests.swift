@@ -49,7 +49,7 @@ final class AppTests: XCTestCase {
     }
 
     func test3OtherWebsitesOpenInSafari() {
-        let app = signedIn("/terms")
+        let app = signedIn("/privacy")
         let link = app.webViews.links["Google API Services User Data Policy"].firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 90), "no link to another website")
         link.tap()
@@ -58,7 +58,7 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30), "Safari did not open")
         picture("3 Safari")
         app.activate()
-        XCTAssertTrue(app.webViews.staticTexts["Terms of Service"].firstMatch.waitForExistence(timeout: 20), "the app left its own page")
+        XCTAssertTrue(app.webViews.staticTexts["Privacy Policy"].firstMatch.waitForExistence(timeout: 20), "the app left its own page")
     }
 
     func test4DownloadToPhotos() {
@@ -89,7 +89,7 @@ final class AppTests: XCTestCase {
         let photo = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video' OR label CONTAINS[c] 'photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), "Photos did not open")
         picture("7 Photos")
-        photo.tap()
+        photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()       // a tip above the pictures makes tap() refuse
         for name in ["Add", "Done"] where tapIfThere(app.buttons[name].firstMatch, wait: 4) { break }
         let row = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] '.mp4' OR label CONTAINS[c] '.mov'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60), "the video did not reach the page")
@@ -141,12 +141,19 @@ final class AppTests: XCTestCase {
 
     private func signIn(_ app: XCUIApplication) {
         let name = app.webViews.textFields.firstMatch, password = app.webViews.secureTextFields.firstMatch
-        name.tap()
-        name.typeText("test@example.com")
-        password.tap()
-        password.typeText("test-password-1\n")
+        type("test@example.com", in: name, of: app)
+        type("test-password-1\n", in: password, of: app)
         tapIfThere(app.buttons["Not Now"], wait: 3)             // the iPhone offers to keep the password
         tapIfThere(springboard.buttons["Not Now"], wait: 1)
+    }
+
+    private func type(_ text: String, in field: XCUIElement, of app: XCUIApplication) {
+        for _ in 1...4 {
+            field.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 8) { break }
+        }
+        sleep(1)
+        field.typeText(text)
     }
 
     private func sulubot(_ app: XCUIApplication) -> XCUIElement {

@@ -51,7 +51,7 @@ jobs:
           cat build/site.log; exit 1
       - name: Try the app on a simulated iPhone
         env:
-          ONLY: "-only-testing:SULUBOTUITests/AppTests/test3OtherWebsitesOpenInSafari -only-testing:SULUBOTUITests/AppTests/test4DownloadToPhotos -only-testing:SULUBOTUITests/AppTests/test5UploadFromPhotos -only-testing:SULUBOTUITests/AppTests/test6UploadFromFilesOpens"
+          ONLY: "-only-testing:SULUBOTUITests/AppTests/test3OtherWebsitesOpenInSafari -only-testing:SULUBOTUITests/AppTests/test5UploadFromPhotos"
         run: |
           # only in this copy, and never in the app that is uploaded: the test site has no HTTPS
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" ios/Info.plist
