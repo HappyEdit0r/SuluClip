@@ -12,9 +12,9 @@ final class AppTests: XCTestCase {
     override func record(_ issue: XCTIssue) {
         let app = XCUIApplication()
         for (place, tree) in [("app", app.debugDescription), ("iPhone", springboard.alerts.firstMatch.exists ? springboard.alerts.firstMatch.debugDescription : "")] {
-            let kinds = ["Button", "Alert", "Sheet", "Menu", "NavigationBar", "Cell", "Image", "Link", "Heading", "TextField"]
+            let kinds = ["Button", "Alert", "Sheet", "Menu", "NavigationBar", "Cell", "Image", "Link", "Heading", "TextField", "SecureTextField", "StaticText"]
             let lines = tree.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in kinds.contains { line.hasPrefix($0) } }
-            for line in lines.prefix(60) { print("ON SCREEN \(name) \(place):", line.prefix(200)) }
+            for line in lines.prefix(80) { print("ON SCREEN \(name) \(place):", line.prefix(200)) }
         }
         super.record(issue)
     }
@@ -25,7 +25,9 @@ final class AppTests: XCTestCase {
         var app = launch(clean: true)
         XCTAssertTrue(app.webViews.secureTextFields.firstMatch.waitForExistence(timeout: 90), "no sign-in page")
         picture("1 Sign in")
-        let field = app.webViews.textFields.firstMatch, wide = field.frame.width
+        let field = app.webViews.textFields.firstMatch, still = Date(timeIntervalSinceNow: 30)
+        while field.frame.width < 250, Date() < still { usleep(500_000) }           // the page is still being drawn
+        let wide = field.frame.width
         type("x", in: field, of: app)
         sleep(2)
         XCTAssertEqual(field.frame.width, wide, accuracy: 2, "the page zoomed in on the text field")
@@ -62,6 +64,7 @@ final class AppTests: XCTestCase {
         tapIfThere(springboard.buttons["Open"])
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30), "Safari did not open")
+        sleep(8)
         picture("4 Safari")
         app.activate()
         XCTAssertTrue(app.webViews.staticTexts["Privacy Policy"].firstMatch.waitForExistence(timeout: 20), "the app left its own page")
@@ -77,29 +80,35 @@ final class AppTests: XCTestCase {
             _ = save.waitForExistence(timeout: 20)
         }
         XCTAssertTrue(save.exists, "the clip did not download")
+        XCTAssertGreaterThan(app.webViews.firstMatch.frame.minY, 40, "the page lies under the clock")
         picture("5 Downloaded")
         save.tap()
-        for name in ["Allow", "OK", "Add Photos Only"] where tapIfThere(springboard.buttons[name], wait: 4) { break }
-        let end = Date(timeIntervalSinceNow: 60)         // the card goes away when Photos has the clip, and stays when it doesn't
-        while save.exists || app.buttons["Saving…"].exists, !app.alerts.firstMatch.exists, Date() < end { usleep(300_000) }
+        // the card goes away when Photos has the clip, and stays when it doesn't
+        let card = app.staticTexts["Your clip is downloaded"], allow = springboard.buttons["Allow"], end = Date(timeIntervalSinceNow: 120)
+        var asked = false
+        while card.exists || allow.exists, Date() < end {
+            if allow.exists, !asked { picture("6 May it add to Photos"); allow.tap(); asked = true }
+            if app.alerts.firstMatch.exists { break }
+            usleep(500_000)
+        }
         XCTAssertFalse(app.alerts.firstMatch.exists, "the app says that Photos did not take the clip")
-        XCTAssertFalse(save.exists, "the clip was not saved")
-        picture("6 Saved to Photos")
+        XCTAssertFalse(card.exists, "the clip was not saved")
+        picture("7 Saved to Photos")
     }
 
     func test5UploadFromPhotos() {
         let app = signedIn("/app/videos")
         openUpload(app)
-        picture("7 Upload menu")
+        picture("8 Upload menu")
         button(app, startsWith: "Photo Library").tap()
         let photo = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video' OR label CONTAINS[c] 'photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), "Photos did not open")
-        picture("8 Photos")
+        picture("9 Photos")
         photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()       // a tip above the pictures makes tap() refuse
         for name in ["Add", "Done"] where tapIfThere(app.buttons[name].firstMatch, wait: 4) { break }
         let row = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] '.mp4' OR label CONTAINS[c] '.mov'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60), "the video did not reach the page")
-        picture("9 Video chosen")
+        picture("10 Video chosen")
     }
 
     func test6UploadFromFilesOpens() {
@@ -108,14 +117,14 @@ final class AppTests: XCTestCase {
         button(app, startsWith: "Choose File").tap()
         let files = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Recents', 'Browse', 'On My iPhone', 'Cancel'}")).firstMatch
         XCTAssertTrue(files.waitForExistence(timeout: 30), "Files did not open")
-        picture("10 Files")
+        picture("11 Files")
     }
 
     func test7NoAnswerShowsTryAgain() {
         let app = launch(site: "http://localhost:8798")         // nothing runs there
         XCTAssertTrue(app.staticTexts["SULUBOT doesn't answer"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Try again"].isHittable)
-        picture("11 No answer")
+        picture("12 No answer")
         app.buttons["Try again"].tap()
         XCTAssertTrue(app.staticTexts["SULUBOT doesn't answer"].waitForExistence(timeout: 60))
     }
@@ -156,6 +165,9 @@ final class AppTests: XCTestCase {
         let name = app.webViews.textFields.firstMatch, password = app.webViews.secureTextFields.firstMatch
         type("test@example.com", in: name, of: app)
         type("test-password-1\n", in: password, of: app)
+        let form = app.webViews.secureTextFields.firstMatch, end = Date(timeIntervalSinceNow: 20)
+        while form.exists, Date() < end { usleep(500_000) }
+        if form.exists { tapIfThere(app.webViews.buttons["Sign in"]) }          // a slow Mac can lose the Return key
         tapIfThere(app.buttons["Not Now"], wait: 3)             // the iPhone offers to keep the password
         tapIfThere(springboard.buttons["Not Now"], wait: 1)
     }

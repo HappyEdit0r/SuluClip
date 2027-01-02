@@ -14,7 +14,9 @@ struct MainView: View {
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
-            WebPage(view: model.web).ignoresSafeArea()
+            WebPage(view: model.web)        // below the clock: SuluClip's pages leave no room for it. They do for the bottom edge
+                .ignoresSafeArea(.container, edges: .bottom)
+                .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(model.screen != .page)
 
             if model.pull > 0 || model.refreshing {

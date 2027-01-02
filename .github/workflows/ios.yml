@@ -19,7 +19,7 @@ jobs:
     if: github.repository == 'HappyEdit0r/SuluClip'
     # Xcode 26, which Apple asks for today. An Intel Mac, because GitHub had none with an Apple chip free (January 2027).
     # Before April 2027: xcode-27, here and below.
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
@@ -66,6 +66,8 @@ jobs:
           xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           ffmpeg -v error -y -f lavfi -i testsrc=s=540x960:d=3:r=30 -pix_fmt yuv420p -c:v libx264 build/holiday.mp4
           xcrun simctl addmedia "$id" build/holiday.mp4
+          photos() { find "$HOME/Library/Developer/CoreSimulator/Devices/$id/data/Media/DCIM" -type f | wc -l | tr -d ' '; }
+          before=$(photos)
           try() {
             rm -rf build/tests.xcresult
             xcodebuild test -project ios/SULUBOT.xcodeproj -scheme SULUBOT -destination "platform=iOS Simulator,id=$id" -derivedDataPath build/test \
@@ -75,6 +77,8 @@ jobs:
           # on a slow Mac, Apple's own test helper sometimes doesn't start: then once more. A test that really failed isn't tried again here
           try || { show; ! LC_ALL=C grep -aqE "Test Case .* failed" build/test.log && try; } || { show; exit 1; }
           show
+          echo "Files in Photos on the simulated iPhone: $before before the tests, $(photos) after"
+          [ "$(photos)" -gt "$before" ]           # the downloaded clip really is there
       - name: Keep the pictures the tests took
         if: always()
         run: |
