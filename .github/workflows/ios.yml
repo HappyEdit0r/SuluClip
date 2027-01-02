@@ -104,13 +104,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  testflight:
-    needs: check
+  keys:
+    # first and on its own, so that a wrong key shows in a minute and not after all the tests
     if: github.ref_type == 'tag' && github.repository == 'HappyEdit0r/SuluClip'
-    runs-on: macos-26-intel
-    timeout-minutes: 90
-    env:
-      BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -122,6 +120,18 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  testflight:
+    needs: [keys, check]
+    if: github.ref_type == 'tag' && github.repository == 'HappyEdit0r/SuluClip'
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build the app, still without signing
         run: |
           version="${GITHUB_REF_NAME#ios-}"
