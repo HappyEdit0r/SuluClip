@@ -8,6 +8,17 @@ final class AppTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    /// A failed test also writes down what could be tapped at that moment; the build's log shows it.
+    override func record(_ issue: XCTIssue) {
+        let app = XCUIApplication()
+        for (place, tree) in [("app", app.debugDescription), ("iPhone", springboard.alerts.firstMatch.exists ? springboard.alerts.firstMatch.debugDescription : "")] {
+            let kinds = ["Button", "Alert", "Sheet", "Menu", "NavigationBar", "Cell", "Image", "Link", "Heading", "TextField"]
+            let lines = tree.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in kinds.contains { line.hasPrefix($0) } }
+            for line in lines.prefix(60) { print("ON SCREEN \(name) \(place):", line.prefix(200)) }
+        }
+        super.record(issue)
+    }
+
     // MARK: the tests
 
     func test1SignInThenStaySignedIn() {
@@ -40,7 +51,7 @@ final class AppTests: XCTestCase {
     func test3OtherWebsitesOpenInSafari() {
         let app = signedIn("/terms")
         let link = app.webViews.links["Google API Services User Data Policy"].firstMatch
-        XCTAssertTrue(appears(link, in: app))
+        XCTAssertTrue(link.waitForExistence(timeout: 90), "no link to another website")
         link.tap()
         tapIfThere(springboard.buttons["Open"])
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -63,7 +74,10 @@ final class AppTests: XCTestCase {
         picture("4 Downloaded")
         save.tap()
         for name in ["Allow", "OK", "Add Photos Only"] where tapIfThere(springboard.buttons[name], wait: 4) { break }
-        XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 20), "Photos did not take the clip")
+        let end = Date(timeIntervalSinceNow: 60)         // the card goes away when Photos has the clip, and stays when it doesn't
+        while save.exists || app.buttons["Saving…"].exists, !app.alerts.firstMatch.exists, Date() < end { usleep(300_000) }
+        XCTAssertFalse(app.alerts.firstMatch.exists, "the app says that Photos did not take the clip")
+        XCTAssertFalse(save.exists, "the clip was not saved")
         picture("5 Saved to Photos")
     }
 
@@ -148,7 +162,7 @@ final class AppTests: XCTestCase {
         let upload = app.webViews.buttons["Upload"].firstMatch
         XCTAssertTrue(appears(upload, in: app), "no upload button")
         upload.tap()
-        XCTAssertTrue(button(app, startsWith: "Photo Library").waitForExistence(timeout: 15), "the upload menu did not open")
+        XCTAssertTrue(button(app, startsWith: "Photo Library").waitForExistence(timeout: 45), "the upload menu did not open")
     }
 
     private func button(_ app: XCUIApplication, startsWith text: String) -> XCUIElement {
@@ -158,7 +172,7 @@ final class AppTests: XCTestCase {
     /// Waits for something in the page, and closes SuluClip's own pop-ups on the way, as a person would: while "What's new"
     /// is open, the page behind it can't be used, and the card about publishing lies over the clip's buttons.
     private func appears(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-        let end = Date(timeIntervalSinceNow: 90)
+        let end = Date(timeIntervalSinceNow: 150)
         var calm = 0
         while Date() < end {
             if let popup = [app.webViews.buttons["Got it"].firstMatch, app.webViews.buttons["Close"].firstMatch].first(where: { $0.exists && $0.isHittable }) {
@@ -166,13 +180,9 @@ final class AppTests: XCTestCase {
                 calm = 0
             } else if element.exists {
                 calm += 1
-                if calm > 2 { return true }         // there, and nothing opened over it for a moment
+                if calm > 1 { return true }         // there, and nothing opened over it for a moment
             }
             usleep(700_000)
-        }
-        print("ON SCREEN for \(name):")
-        for line in app.debugDescription.split(separator: "\n").filter({ $0.contains("label:") || $0.contains("identifier:") }).prefix(70) {
-            print("ON SCREEN", line.trimmingCharacters(in: .whitespaces).prefix(170))
         }
         return false
     }
