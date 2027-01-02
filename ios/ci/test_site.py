@@ -2,6 +2,7 @@
 clip in a new, empty folder. The real website is never used. Run from the repository's main folder:
     python ios/ci/test_site.py            (needs requirements.txt and ffmpeg; it stays running)"""
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -29,4 +30,5 @@ with ctx.as_user(user.id):
     job["status"] = "done"
     jobs.save(job)
 db.engine.dispose()
+silent = socket.create_server(("localhost", 8797))      # a website that takes the call but never answers, for the loading screen
 sys.exit(subprocess.call([sys.executable, "-m", "studio.server"]))

@@ -62,6 +62,7 @@ final class WebModel: NSObject, ObservableObject {
         setup.allowsInlineMediaPlayback = true
         setup.mediaTypesRequiringUserActionForPlayback = .audio
         setup.preferences.isElementFullscreenEnabled = true
+        setup.ignoresViewportScaleLimits = true             // zooming with two fingers works, as in Safari
         setup.applicationNameForUserAgent = "SULUBOT-iPhone"
         setup.userContentController.addUserScript(
             WKUserScript(source: PageScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true))

@@ -63,6 +63,7 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           ffmpeg -v error -y -f lavfi -i testsrc=s=540x960:d=3:r=30 -pix_fmt yuv420p -c:v libx264 build/holiday.mp4
           xcrun simctl addmedia "$id" build/holiday.mp4
           try() {
@@ -76,7 +77,19 @@ jobs:
           show
       - name: Keep the pictures the tests took
         if: always()
-        run: xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/pictures || true
+        run: |
+          xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/pictures > /dev/null || exit 0
+          # also small in the log, to look at without downloading anything. They show the test site, never a real account
+          python3 - <<'PY'
+          import base64, json, re, subprocess
+          for test in json.load(open("build/pictures/manifest.json")):
+              for a in test["attachments"]:
+                  name = re.match(r"(\d+ [A-Za-z ]+)_\d", a["suggestedHumanReadableName"])
+                  if name and a["exportedFileName"].endswith((".jpeg", ".png")):
+                      small = "/tmp/small.jpg"
+                      subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "55", "-Z", "760", "build/pictures/" + a["exportedFileName"], "--out", small], check=True, capture_output=True)
+                      print("PICTURE", name[1].replace(" ", "-"), base64.b64encode(open(small, "rb").read()).decode())
+          PY
       - uses: actions/upload-artifact@v6
         if: always()
         with:

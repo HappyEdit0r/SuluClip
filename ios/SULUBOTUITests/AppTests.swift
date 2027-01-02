@@ -25,9 +25,15 @@ final class AppTests: XCTestCase {
         var app = launch(clean: true)
         XCTAssertTrue(app.webViews.secureTextFields.firstMatch.waitForExistence(timeout: 90), "no sign-in page")
         picture("1 Sign in")
+        let field = app.webViews.textFields.firstMatch, wide = field.frame.width
+        type("x", in: field, of: app)
+        sleep(2)
+        XCTAssertEqual(field.frame.width, wide, accuracy: 2, "the page zoomed in on the text field")
+        picture("2 Typing")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
         signIn(app)
         XCTAssertTrue(appears(sulubot(app), in: app), "signing in did not open SULUBOT")
-        picture("2 SULUBOT")
+        picture("3 SULUBOT")
         sleep(3)
         app.terminate()
         app = launch()
@@ -56,7 +62,7 @@ final class AppTests: XCTestCase {
         tapIfThere(springboard.buttons["Open"])
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30), "Safari did not open")
-        picture("3 Safari")
+        picture("4 Safari")
         app.activate()
         XCTAssertTrue(app.webViews.staticTexts["Privacy Policy"].firstMatch.waitForExistence(timeout: 20), "the app left its own page")
     }
@@ -71,29 +77,29 @@ final class AppTests: XCTestCase {
             _ = save.waitForExistence(timeout: 20)
         }
         XCTAssertTrue(save.exists, "the clip did not download")
-        picture("4 Downloaded")
+        picture("5 Downloaded")
         save.tap()
         for name in ["Allow", "OK", "Add Photos Only"] where tapIfThere(springboard.buttons[name], wait: 4) { break }
         let end = Date(timeIntervalSinceNow: 60)         // the card goes away when Photos has the clip, and stays when it doesn't
         while save.exists || app.buttons["Saving…"].exists, !app.alerts.firstMatch.exists, Date() < end { usleep(300_000) }
         XCTAssertFalse(app.alerts.firstMatch.exists, "the app says that Photos did not take the clip")
         XCTAssertFalse(save.exists, "the clip was not saved")
-        picture("5 Saved to Photos")
+        picture("6 Saved to Photos")
     }
 
     func test5UploadFromPhotos() {
         let app = signedIn("/app/videos")
         openUpload(app)
-        picture("6 Upload menu")
+        picture("7 Upload menu")
         button(app, startsWith: "Photo Library").tap()
         let photo = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video' OR label CONTAINS[c] 'photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), "Photos did not open")
-        picture("7 Photos")
+        picture("8 Photos")
         photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()       // a tip above the pictures makes tap() refuse
         for name in ["Add", "Done"] where tapIfThere(app.buttons[name].firstMatch, wait: 4) { break }
         let row = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] '.mp4' OR label CONTAINS[c] '.mov'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60), "the video did not reach the page")
-        picture("8 Video chosen")
+        picture("9 Video chosen")
     }
 
     func test6UploadFromFilesOpens() {
@@ -102,16 +108,23 @@ final class AppTests: XCTestCase {
         button(app, startsWith: "Choose File").tap()
         let files = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Recents', 'Browse', 'On My iPhone', 'Cancel'}")).firstMatch
         XCTAssertTrue(files.waitForExistence(timeout: 30), "Files did not open")
-        picture("9 Files")
+        picture("10 Files")
     }
 
     func test7NoAnswerShowsTryAgain() {
         let app = launch(site: "http://localhost:8798")         // nothing runs there
         XCTAssertTrue(app.staticTexts["SULUBOT doesn't answer"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Try again"].isHittable)
-        picture("10 No answer")
+        picture("11 No answer")
         app.buttons["Try again"].tap()
         XCTAssertTrue(app.staticTexts["SULUBOT doesn't answer"].waitForExistence(timeout: 60))
+    }
+
+    func test8LoadingScreen() {
+        let app = launch(site: "http://localhost:8797")         // takes the call, but never answers
+        XCTAssertTrue(app.descendants(matching: .any)["loading"].firstMatch.waitForExistence(timeout: 20), "no loading screen")
+        picture("0 Loading")
+        XCTAssertTrue(app.staticTexts["SULUBOT doesn't answer"].waitForExistence(timeout: 90), "it loads for ever")
     }
 
     // MARK: helpers
@@ -152,6 +165,7 @@ final class AppTests: XCTestCase {
             field.tap()
             if app.keyboards.firstMatch.waitForExistence(timeout: 8) { break }
         }
+        tapIfThere(app.buttons["Continue"], wait: 1)            // a new iPhone explains its keyboard first
         sleep(1)
         field.typeText(text)
     }

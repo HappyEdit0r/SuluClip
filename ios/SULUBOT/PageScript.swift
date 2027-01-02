@@ -1,10 +1,16 @@
 /// Runs inside the website's pages, and only in the app. It changes nothing on the website. It tells the app two things:
 /// that a file is being uploaded, and that someone pulls the page down to refresh it. (The website's pages scroll inside
-/// a fixed frame, where the iPhone's own pull to refresh never starts.)
+/// a fixed frame, where the iPhone's own pull to refresh never starts.) And it keeps the page from zooming in on a text
+/// field, which the iPhone does for small letters and never undoes. Zooming with two fingers still works.
 enum PageScript {
     static let source = #"""
     (() => {
       const say = m => window.webkit.messageHandlers.sulubot.postMessage(m);
+
+      addEventListener("DOMContentLoaded", () => {
+        const size = document.querySelector("meta[name=viewport]");
+        if (size && !/maximum-scale/.test(size.content)) size.content += ", maximum-scale=1";
+      });
 
       let sending = 0;
       const send = XMLHttpRequest.prototype.send;
