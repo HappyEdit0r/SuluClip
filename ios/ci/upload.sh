@@ -17,10 +17,15 @@ done
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sulubot.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 export KEY_FILE="$work/key.p8"
-printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY_FILE"
+# also right when the key was copied without its first and last line, or as one long line
+{
+  echo "-----BEGIN PRIVATE KEY-----"
+  printf '%s' "$ASC_KEY_P8" | sed -e 's/-----[A-Z ]*-----//g' | tr -d ' \t\r\n' | fold -w 64
+  printf '\n-----END PRIVATE KEY-----\n'
+} > "$KEY_FILE"
 unset ASC_KEY_P8
 if ! openssl pkey -in "$KEY_FILE" -noout > /dev/null 2>&1; then
-  echo "::error::ASC_KEY_P8 is not a whole key. Paste everything in the .p8 file, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----."
+  echo "::error::ASC_KEY_P8 is not a whole key. Paste everything that is in the .p8 file."
   exit 1
 fi
 
