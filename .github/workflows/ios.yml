@@ -73,7 +73,7 @@ jobs:
             xcodebuild test -project ios/SULUBOT.xcodeproj -scheme SULUBOT -destination "platform=iOS Simulator,id=$id" -derivedDataPath build/test \
               -resultBundlePath build/tests.xcresult -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 > build/test.log 2>&1
           }
-          show() { LC_ALL=C grep -aE "error:|encountered an error|Timed out|Test Case .* (failed|passed)|\*\* TEST|^ON SCREEN" build/test.log | tail -400; }
+          show() { LC_ALL=C grep -aE "error:|encountered an error|Timed out|Test Case .* (failed|passed)|\*\* TEST|^ON SCREEN" build/test.log | LC_ALL=C tr -cd '\11\12\40-\176' | tail -400; }      # plain letters only: others cut GitHub's log short
           # on a slow Mac, Apple's own test helper sometimes doesn't start: then once more. A test that really failed isn't tried again here
           try || { show; ! LC_ALL=C grep -aqE "Test Case .* failed" build/test.log && try; } || { show; exit 1; }
           show
