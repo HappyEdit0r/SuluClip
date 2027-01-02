@@ -102,7 +102,7 @@ final class AppTests: XCTestCase {
         picture("8 Upload menu")
         button(app, startsWith: "Photo Library").tap()
         let photo = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video' OR label CONTAINS[c] 'photo'")).firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 30), "Photos did not open")
+        XCTAssertTrue(photo.waitForExistence(timeout: 240), "Photos did not open")      // on a slow Mac, Photos itself says "Loading…" for minutes
         picture("9 Photos")
         photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()       // a tip above the pictures makes tap() refuse
         for name in ["Add", "Done"] where tapIfThere(app.buttons[name].firstMatch, wait: 4) { break }
